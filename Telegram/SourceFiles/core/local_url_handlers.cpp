@@ -2130,6 +2130,16 @@ const std::vector<LocalUrlHandler> &InternalUrlHandlers() {
 // If `url` is a web link on the link host of any logged-in OwpenGram server,
 // returns that host; otherwise empty. Lets a self-hosted server's links (domain or
 // IP) be recognised and routed to that server (owpg:// scheme).
+QString SameServerLink(
+		not_null<Main::Session*> session,
+		const QString &meRest,
+		const QString &tgUrl) {
+	const auto host = OwpengramAccountHost(&session->account());
+	return host.isEmpty()
+		? tgUrl
+		: (u"owpg://"_q + host + QChar('/') + meRest);
+}
+
 [[nodiscard]] QString OwpengramHostForUrl(const QString &url) {
 	if (!Core::IsAppLaunched()) {
 		return QString();

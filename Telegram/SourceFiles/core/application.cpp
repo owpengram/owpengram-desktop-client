@@ -1460,25 +1460,76 @@ bool Application::openLocalUrl(const QString &url, QVariant context) {
 		const auto contextCtrl = my.sessionWindow.get();
 		const auto isContextTg = contextCtrl
 			&& isTgAccount(&contextCtrl->session().account());
+
+		// tg://settings links (e.g. "edit profile" in a profile-photo
+		// suggestion) open this app's own settings screens -- nothing on any
+		// server -- so tapped inside a self-hosted account they open right
+		// there. Links to server objects go through owpg:// instead (see
+		// Core::SameServerLink); everything else stays behind the guard.
+		static const auto kSameServerCommandRe = QRegularExpression(
+			u"^settings([/?#]|$)"_q,
+			QRegularExpression::CaseInsensitiveOption);
+		if (contextCtrl
+			&& !isContextTg
+			&& kSameServerCommandRe.match(
+				urlTrimmed.mid(protocol.size())).hasMatch()) {
+			const auto command = urlTrimmed.mid(protocol.size());
+			if (TryRouterForLocalUrl(contextCtrl, command)) {
+				return true;
+			}
+			return openCustomUrl("tg://", LocalUrlHandlers(), url, context);
+		}
 		const auto isActiveTg = _lastActivePrimaryWindow
 			&& isTgAccount(&_lastActivePrimaryWindow->account());
 
 		if (!isContextTg && !isActiveTg) {
-			Main::Account *telegramAccount = nullptr;
-			for (const auto account : _domain->orderedAccounts()) {
-				if (account->sessionExists() && isTgAccount(account)) {
-					telegramAccount = account;
-					break;
+			const auto findTelegramAccount = [=, this]() -> Main::Account* {
+				for (const auto account : _domain->orderedAccounts()) {
+					if (account->sessionExists() && isTgAccount(account)) {
+						return account;
+					}
 				}
+				return nullptr;
+			};
+			if (!findTelegramAccount()) {
+				if (_lastActivePrimaryWindow) {
+					_lastActivePrimaryWindow->activate();
+					_lastActivePrimaryWindow->show(Ui::MakeInformBox(
+						tr::lng_owpengram_tg_link_no_account(tr::now)));
+				}
+				return true;
 			}
-
-			if (_lastActivePrimaryWindow) {
-				_lastActivePrimaryWindow->activate();
-				_lastActivePrimaryWindow->show(
-					Ui::MakeInformBox(telegramAccount
-						? tr::lng_owpengram_tg_link_switch_account(tr::now)
-						: tr::lng_owpengram_tg_link_no_account(tr::now)));
-			}
+			// A Telegram account is logged in: open the link there instead of
+			// asking the user to switch by hand. Switching the active account
+			// must not happen inside this click handler (it can rebuild the
+			// window the click came from -- see openOwpengramUrl), so it is
+			// deferred, and the account is looked up again once it runs.
+			const auto command = urlTrimmed.mid(protocol.size());
+			InvokeQueued(this, [=, this] {
+				const auto account = findTelegramAccount();
+				if (!account) {
+					return;
+				}
+				Window::SessionController *controller = nullptr;
+				if (const auto window = windowFor(
+						{ not_null<Main::Account*>(account) })) {
+					if (&window->account() != account) {
+						_domain->maybeActivate(account);
+					}
+					if (&window->account() == account) {
+						controller = window->sessionController();
+					}
+				}
+				if (!controller) {
+					return;
+				}
+				auto tgCtx = my;
+				tgCtx.sessionWindow = base::make_weak(controller);
+				const auto tgContext = QVariant::fromValue(tgCtx);
+				if (!TryRouterForLocalUrl(controller, command)) {
+					openCustomUrl("tg://", LocalUrlHandlers(), url, tgContext);
+				}
+			});
 			return true;
 		}
 
