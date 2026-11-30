@@ -729,7 +729,24 @@ QString Instance::getNonDefaultValue(const QByteArray &key) const {
 		: QString();
 }
 
+// OwpenGram: these strings name the client app itself (tray, dock and
+// taskbar menus), so they always keep the client's own text. A server's
+// language pack brands "Telegram" as that server's name, which is the wrong
+// name for the app ("Quit <server name>" instead of "Quit OwpenGram").
+namespace {
+
+[[nodiscard]] bool IsClientIdentityKey(const QByteArray &key) {
+	return (key == "lng_open_from_tray")
+		|| (key == "lng_quit_from_tray")
+		|| (key == "lng_mac_menu_show");
+}
+
+} // namespace
+
 void Instance::applyValue(const QByteArray &key, const QByteArray &value) {
+	if (IsClientIdentityKey(key)) {
+		return;
+	}
 	_nonDefaultValues[key] = value;
 	ParseKeyValue(key, value, [&](ushort key, QString &&value) {
 		_nonDefaultSet[key] = 1;
