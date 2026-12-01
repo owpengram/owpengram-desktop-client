@@ -31,11 +31,12 @@ Builds live in the
 
 | Platform | File | What it is |
 |---|---|---|
-| 🪟 Windows | Windows x64 build | Unpack and run. Built against Qt 6, like the official Windows client. |
-| 🐧 Ubuntu / Debian | `owpengram-desktop_<version>_amd64.deb` | A real distro package for **Ubuntu 18.04+ / Debian 10+** — installs to `/usr/bin`, adds the app-menu entry with proper icons, and a D-Bus activation service. Install with `sudo apt install ./owpengram-desktop_<version>_amd64.deb`. |
+| 🪟 Windows | `OwpenGram.exe` | **The client itself, no installer** — put it in a folder of its own and run it. Windows 10/11 x64, built against Qt 6 like the official Windows client. |
+| 🐧 Ubuntu / Debian | `OwpenGram.deb` | A real distro package for **Ubuntu 18.04+ / Debian 10+** — installs to `/usr/bin`, adds the app-menu entry with proper icons, the `tg://` and `owpg://` link handlers, and a D-Bus activation service. Install with `sudo apt install ./OwpenGram.deb`. |
 | 🐧 Any modern distro | `OwpenGram` | **Not an installer — the client binary itself.** `chmod +x OwpenGram && ./OwpenGram` and you're in. Qt, WebRTC and the X11/EGL client libraries are bundled and lazy-loaded, so it needs nothing but a current glibc. |
+| 🐧 Fedora, Arch, others | `OwpenGram-linux-x64.tar.gz` | The same binary plus [`install-linux.sh`](install-linux.sh), its icons and desktop files: unpack and run `./install-linux.sh ./OwpenGram` for the app-menu entry and link handlers under `~/.local`, no root needed. |
 
-Both Linux files come out of the same portable build, so pick by taste: the
+All Linux files come out of the same portable build, so pick by taste: the
 `.deb` if you want OwpenGram registered as an installed app, the bare binary if
 you'd rather keep it self-contained or your distro isn't Debian-based. On a
 Debian-based distro you can use either.
@@ -55,7 +56,8 @@ refreshes the installed copy.
 ## 🔄 Updates
 
 The client updates itself from the project's GitHub releases: it compares the
-release tag (`O7` → build 7) with the number it was built with, downloads the
+release tag (`O10` → build 10; minor releases such as `O10.1` count as 10.1,
+between `O10` and `O11`) with the number it was built with, downloads the
 file for your platform, verifies its size and SHA-256, and offers the usual
 "Restart and update" button in Advanced settings. Details and the reasoning
 are in [docs/updates.md](docs/updates.md). A build made with release number
@@ -147,8 +149,8 @@ build-windows.bat
 
 It guides you through API credentials, submodules, `prepare`, `configure` and the
 MSBuild step, and remembers your answers in `.owpengram-build.local.json`
-(gitignored). It also asks for the build's **release number** (the N in the
-GitHub tag `ON`); blank means a local build without self-update, and the
+(gitignored). It also asks for the build's **release number** (`N` or `N.M`, as
+in the GitHub tag `ON` / `ON.M`); blank means a local build without self-update, and the
 `OWPENGRAM_BUILD` environment variable skips the question.
 
 **Requirements:** Visual Studio 2022 Build Tools with the MSVC 14.44 (v143)
@@ -177,7 +179,7 @@ initializes submodules, and uses `mold` when available. Output: `out/OwpenGram`.
 **Portable** (`--docker`) builds inside the official Rocky Linux 8 image, so the
 result runs on essentially any Linux from the last ~6 years (Ubuntu 18.04+,
 Debian 10+). Slower — it compiles Qt and WebRTC from scratch once. Output:
-`out-docker/OwpenGram`. This is the binary the Releases tab ships, and the one
+`out-docker/Release/OwpenGram`. This is the binary the Releases tab ships, and the one
 the `.deb` is built from. From Windows, `build-linux.bat` runs the same thing
 through WSL2 + Docker Desktop.
 
@@ -187,6 +189,12 @@ Then, optionally:
 ./install-linux.sh          # per-user install into ~/.local (no root)
 ./package-deb-linux.sh      # -> owpengram-desktop_<version>_amd64.deb
 ```
+
+For a release build set the release number and, on a machine with little RAM
+per core, the compile job count: `OWPENGRAM_BUILD=10 OWPENGRAM_BUILD_JOBS=4
+scripts/build-linux.sh --docker`. Releases ship the package as `OwpenGram.deb`
+and the binary as `OwpenGram` — the built-in updater looks for exactly those
+names.
 
 `install-linux.sh` gives you the app-menu entry, icons, D-Bus service and a
 `~/.local/bin/OwpenGram` on `PATH` without touching system directories;
