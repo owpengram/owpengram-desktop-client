@@ -51,6 +51,7 @@ Usage: $(basename "$0") [--docker] [--debug|--release]
 
 Env overrides:
   OWPENGRAM_DEPS_PREFIX   Install prefix for tde2e, native mode only (default: \$HOME/.local)
+  OWPENGRAM_BUILD_JOBS    Parallel compile jobs, --docker mode (default: RAM in GB / 6)
 EOF
             exit 0
             ;;

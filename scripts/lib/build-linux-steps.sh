@@ -210,6 +210,9 @@ EOF
     build_jobs=$(( total_ram_gb / 6 ))
     if [ "$build_jobs" -lt 1 ]; then build_jobs=1; fi
     if [ "$build_jobs" -gt "$(nproc)" ]; then build_jobs="$(nproc)"; fi
+    # OWPENGRAM_BUILD_JOBS overrides the RAM/6 guess (e.g. 4 on a 14 GB box
+    # with swap, where 2 leaves most of the CPU idle).
+    if [ -n "${OWPENGRAM_BUILD_JOBS:-}" ]; then build_jobs="$OWPENGRAM_BUILD_JOBS"; fi
 
     # DEBUG (gen_dockerfile.py's template var, distinct from our own
     # --debug/--release CONFIGURATION) bakes -g/-gdwarf64/-gz into every
@@ -258,6 +261,9 @@ build_via_docker() {
     build_jobs=$(( total_ram_gb / 6 ))
     if [ "$build_jobs" -lt 1 ]; then build_jobs=1; fi
     if [ "$build_jobs" -gt "$(nproc)" ]; then build_jobs="$(nproc)"; fi
+    # OWPENGRAM_BUILD_JOBS overrides the RAM/6 guess (e.g. 4 on a 14 GB box
+    # with swap, where 2 leaves most of the CPU idle).
+    if [ -n "${OWPENGRAM_BUILD_JOBS:-}" ]; then build_jobs="$OWPENGRAM_BUILD_JOBS"; fi
 
     # The default bfd `ld` OOM-kills on the final link even with 11+ GB RAM
     # (same issue as the native build, just bigger). lld is already bundled
