@@ -27,12 +27,66 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include <memory>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shellapi.h>
+#endif // Q_OS_WIN
+
 #ifndef OWPENGRAM_BUILD
 #define OWPENGRAM_BUILD 0
 #endif // OWPENGRAM_BUILD
 
 namespace Owpengram::Updater {
 namespace {
+
+#ifdef Q_OS_WIN
+// The executable sits in a folder this user cannot write, typically
+// C:\Program Files. Do the same swap as ApplyStaged() through a single
+// elevated cmd.exe, so the user answers one UAC prompt. The running image
+// may be renamed but not overwritten, hence move aside, then copy in; a
+// failed copy moves the old file back.
+bool SwapElevated(
+		const QString &source,
+		const QString &target,
+		const QString &backup) {
+	const auto native = [](const QString &path) {
+		return QDir::toNativeSeparators(path);
+	};
+	const auto parameters = (u"/d /c del /f /q \"%1\" 2>nul & "
+		"move /y \"%2\" \"%1\" && (copy /y /b \"%3\" \"%2\" "
+		"|| (move /y \"%1\" \"%2\" & exit /b 1))"_q).arg(
+			native(backup),
+			native(target),
+			native(source)).toStdWString();
+	auto info = SHELLEXECUTEINFOW();
+	info.cbSize = sizeof(info);
+	info.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC;
+	info.lpVerb = L"runas";
+	info.lpFile = L"cmd.exe";
+	info.lpParameters = parameters.c_str();
+	info.nShow = SW_HIDE;
+	if (!ShellExecuteExW(&info) || !info.hProcess) {
+		// ERROR_CANCELLED (1223) when the user declines the UAC prompt.
+		LOG(("Update Error: elevated install not started, error %1"
+			).arg(GetLastError()));
+		return false;
+	}
+	const auto waited = WaitForSingleObject(info.hProcess, 5 * 60 * 1000);
+	auto code = DWORD(1);
+	if (waited != WAIT_OBJECT_0
+		|| !GetExitCodeProcess(info.hProcess, &code)) {
+		code = DWORD(1);
+	}
+	CloseHandle(info.hProcess);
+	const auto installed = (code == 0)
+		&& QFileInfo(target).size() == QFileInfo(source).size();
+	if (!installed) {
+		LOG(("Update Error: elevated install failed, exit code %1"
+			).arg(code));
+	}
+	return installed;
+}
+#endif // Q_OS_WIN
 
 constexpr auto kDefaultFeedUrl = "https://api.github.com/repos/owpengram/"
 	"owpengram-desktop-client/releases/latest";
@@ -359,12 +413,27 @@ bool ApplyStaged() {
 
 	QFile::remove(backup);
 	if (!QFile::rename(target, backup)) {
+#ifdef Q_OS_WIN
+		LOG(("Update Info: cant move '%1' aside, asking for elevation."
+			).arg(target));
+		if (SwapElevated(source, target, backup)) {
+			ClearStaged();
+			LOG(("Update Info: installed build %1 over '%2' elevated."
+				).arg(build).arg(target));
+			return true;
+		}
+#endif // Q_OS_WIN
+		// Drop the staged update: every launch applies a staged one before
+		// starting, so keeping it would quit the app on every start. The
+		// next check fetches it again and offers it once more.
 		LOG(("Update Error: cant move '%1' aside").arg(target));
+		ClearStaged();
 		return false;
 	}
 	if (!QFile::rename(source, target) && !QFile::copy(source, target)) {
 		LOG(("Update Error: cant install '%1', rolling back").arg(target));
 		QFile::rename(backup, target);
+		ClearStaged();
 		return false;
 	}
 	if constexpr (!Platform::IsWindows()) {

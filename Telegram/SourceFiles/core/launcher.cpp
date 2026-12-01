@@ -447,9 +447,14 @@ int Launcher::exec() {
 		// single file and has none.
 		if (Owpengram::Updater::HasStaged()) {
 			DEBUG_LOG(("Sandbox Info: installing the staged update."));
-			if (Owpengram::Updater::ApplyStaged()) {
-				launchUpdater(UpdaterLaunch::JustRelaunch);
+			// Relaunch either way: when the swap fails (no rights to the
+			// folder, the UAC prompt declined) the current build has to
+			// come back up, or the user is left with nothing running.
+			if (!Owpengram::Updater::ApplyStaged()) {
+				LOG(("Update Error: staged update not installed, "
+					"starting the current build."));
 			}
+			launchUpdater(UpdaterLaunch::JustRelaunch);
 		} else {
 			DEBUG_LOG(("Sandbox Info: executing updater to install update."));
 			if (!launchUpdater(UpdaterLaunch::PerformUpdate)) {
