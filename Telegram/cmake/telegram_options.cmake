@@ -76,14 +76,17 @@ endif()
 # A release can also be a minor one, "N.M" for tag "ON.M" (10.1 -> O10.1). The
 # code compares one number, N * 1000 + M, so O10 < O10.1 < O10.2 < O11.
 set(OWPENGRAM_BUILD "0" CACHE STRING "OwpenGram release, N or N.M as in tag ON / ON.M. 0 disables self-update.")
-if (NOT OWPENGRAM_BUILD MATCHES "^([0-9]+)(\\.([0-9]+))?$")
-    message(FATAL_ERROR "OWPENGRAM_BUILD must be N or N.M (for example 10 or 10.1), got '${OWPENGRAM_BUILD}'.")
-endif()
-set(owpengram_build_major ${CMAKE_MATCH_1})
-if (CMAKE_MATCH_3 STREQUAL "")
+# Two separate matches instead of one with an optional "(.M)" group: when an
+# optional group takes no part in the match, CMake leaves its CMAKE_MATCH_<n>
+# unset, and reading it then breaks the configure ("10 * 1000 + ").
+if (OWPENGRAM_BUILD MATCHES "^([0-9]+)\\.([0-9]+)$")
+    set(owpengram_build_major ${CMAKE_MATCH_1})
+    set(owpengram_build_minor ${CMAKE_MATCH_2})
+elseif (OWPENGRAM_BUILD MATCHES "^([0-9]+)$")
+    set(owpengram_build_major ${CMAKE_MATCH_1})
     set(owpengram_build_minor 0)
 else()
-    set(owpengram_build_minor ${CMAKE_MATCH_3})
+    message(FATAL_ERROR "OWPENGRAM_BUILD must be N or N.M (for example 10 or 10.1), got '${OWPENGRAM_BUILD}'.")
 endif()
 if (owpengram_build_minor GREATER 999)
     message(FATAL_ERROR "OWPENGRAM_BUILD minor part must be below 1000, got '${OWPENGRAM_BUILD}'.")
