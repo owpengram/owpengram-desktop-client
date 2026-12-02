@@ -2148,6 +2148,11 @@ mac:
     export CARGO_HOME=$THIRDPARTY_DIR/rust/cargo
     export RUSTUP_TOOLCHAIN=""" + rustToolchain + """
     export PATH=$CARGO_HOME/bin:$PATH
+    # With a development toolchain (Xcode 27) the deployment target is the
+    # SDK minimum, 12.0+; proc-macro dylibs linked for 12.0+ fail to load in
+    # rustc ("E0463: can't find crate for zeroize_derive"). 11.0 links them
+    # fine and is still below the app's own minimum.
+    if [ "$(echo $MACOSX_DEPLOYMENT_TARGET | cut -d. -f1)" -gt 11 ]; then export MACOSX_DEPLOYMENT_TARGET=11.0; fi
     cargo new --lib --vcs none tdesktop_rust
     cd tdesktop_rust
     printf 'pub use ::tlottie;\\npub use ::wallet_engine;\\n' > src/lib.rs
