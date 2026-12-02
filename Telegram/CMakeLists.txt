@@ -2878,13 +2878,25 @@ else()
     set(bundle_identifier_plist ${bundle_identifier})
 endif()
 
+# CFBundleVersion of the Mac bundle. macOS caches an app's icon (and other
+# LaunchServices data) per bundle id + bundle version, so it must change with
+# every OwpenGram release: when it stayed at the tdesktop version (7.4.1),
+# a Mac that had seen one build with the Telegram icon kept showing it for
+# later builds, even after a reboot. N.M -> N*1000+M (10.1 -> 10001); dev
+# builds (0) keep the tdesktop version.
+if (owpengram_build_code GREATER 0)
+    set(owpengram_bundle_version ${owpengram_build_code})
+else()
+    set(owpengram_bundle_version ${desktop_app_version_string})
+endif()
+
 set_target_properties(Telegram PROPERTIES
     OUTPUT_NAME ${output_name}
     MACOSX_BUNDLE_GUI_IDENTIFIER ${bundle_identifier}
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Telegram.plist
     XCODE_ATTRIBUTE_CODE_SIGN_ENTITLEMENTS "${CMAKE_CURRENT_SOURCE_DIR}/Telegram/${bundle_entitlements}"
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER ${bundle_identifier}
-    XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION ${desktop_app_version_string}
+    XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION ${owpengram_bundle_version}
     XCODE_ATTRIBUTE_PRODUCT_NAME ${output_name}
     XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME Icon
     XCODE_ATTRIBUTE_ENABLE_HARDENED_RUNTIME YES

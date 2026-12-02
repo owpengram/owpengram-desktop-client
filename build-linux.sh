@@ -19,6 +19,7 @@ for arg in "$@"; do
         --debug) CONFIGURATION="Debug" ;;
         --release) CONFIGURATION="Release" ;;
         --docker) USE_DOCKER=1 ;;
+        --no-monitor) export OWPENGRAM_BUILD_MONITOR=0 ;;
     esac
 done
 
@@ -43,13 +44,13 @@ fi
 # `OWPENGRAM_BUILD=8 ./build-linux.sh` still works untouched for scripted use.
 if [ -z "${OWPENGRAM_BUILD:-}" ]; then
     while :; do
-        read -r -p "Release number for this build (the N in tag ON; blank = local dev build, no self-update) [0]: " answer
+        read -r -p "Release number for this build (N or N.M as in tag ON / ON.M; blank = local dev build, no self-update) [0]: " answer
         answer="${answer:-0}"
-        if [[ "$answer" =~ ^[0-9]+$ ]]; then
+        if [[ "$answer" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
             OWPENGRAM_BUILD="$answer"
             break
         fi
-        echo "  Enter a whole number, or leave blank for a local dev build."
+        echo "  Enter N or N.M (for example 10 or 10.1), or leave blank for a local dev build."
     done
 fi
 export OWPENGRAM_BUILD
