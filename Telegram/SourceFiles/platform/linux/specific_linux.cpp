@@ -48,12 +48,45 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <unistd.h>
 #include <dirent.h>
 #include <pwd.h>
+#include <dlfcn.h>
 
 namespace {
 
 using namespace gi::repository;
 namespace GObject = gi::repository::GObject;
 using namespace Platform;
+
+// The static binary defines _Xglobal_lock / _XLockMutex_fn / _XUnlockMutex_fn
+// for its bundled libXext & co (see centos_env/Dockerfile, with a private lock
+// layout) and the linker exports them, because the system libcairo's X11
+// dependencies reference them. The system libX11 then binds to those copies:
+// its XInitThreads() sees _Xglobal_lock already set and returns early, so its
+// own locks are never created, while it calls our lock functions on objects
+// of its own layout. Result in every X11 session (Xorg, Xvnc; Wayland was
+// unaffected): a NULL-mutex crash in _XOpenLC, or a hang in
+// XrmGetStringDatabase on a corrupted mutex.
+// Fix it before anything touches Xlib: clear the exported _Xglobal_lock and
+// let the system libX11 run XInitThreads() for real. It then installs its own
+// lock functions and locks into those shared variables, so libX11 and the
+// bundled libraries use one consistent implementation.
+void InitSystemXlibThreads() {
+	const auto handle = dlopen("libX11.so.6", RTLD_LAZY);
+	if (!handle) {
+		return;
+	}
+	const auto own = dlsym(handle, "_Xglobal_lock");
+	const auto used = dlsym(RTLD_DEFAULT, "_Xglobal_lock");
+	using InitThreads = int(*)();
+	const auto init = reinterpret_cast<InitThreads>(
+		dlsym(handle, "XInitThreads"));
+	if (!own || !used || !init || own == used) {
+		// Nothing shadows libX11's own state, Xlib handles itself.
+		return;
+	}
+	*static_cast<void**>(used) = nullptr;
+	init();
+	// Keep libX11 loaded: the locks now live in it.
+}
 
 void PortalAutostart(bool enabled, Fn<void(bool)> done) {
 	const auto executable = ExecutablePathForShortcuts();
@@ -769,6 +802,8 @@ int psFixPrevious() {
 namespace Platform {
 
 void start() {
+	InitSystemXlibThreads();
+
 	QGuiApplication::setDesktopFileName([&] {
 		if (KSandbox::isFlatpak()) {
 			return qEnvironmentVariable("FLATPAK_ID");
@@ -782,7 +817,11 @@ void start() {
 
 		const auto appId = Branding::LinuxAppId.utf16();
 
-		if (!Core::UpdaterDisabled()) {
+		// The .deb installs /usr/bin/OwpenGram together with
+		// /usr/share/applications/<appId>.desktop; a hashed id there gave the
+		// menu a second, self-created "OwpenGram" entry next to the package's.
+		const auto packaged = (cExeDir() == u"/usr/bin/"_q);
+		if (!Core::UpdaterDisabled() && !packaged) {
 			return appId
 				+ u"._%1"_q.arg(
 					Core::Launcher::Instance().instanceHash().constData());
