@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """LAN page that streams an OwpenGram Desktop build live over a WebSocket.
 
-Started automatically by build-linux.sh / build-mac.sh (pass --no-monitor to
+Started automatically by build-linux.sh, build-mac.sh and build-windows.bat (pass --no-monitor / -NoMonitor to
 skip it). It only READS the build log and system stats; it never touches the
 build. Stdlib only (WebSocket handshake and framing are implemented here).
 
@@ -40,6 +40,8 @@ SECRET = re.compile(r"(API_HASH\S*?[=:\s]+)\S+|\b[0-9a-f]{32}\b", re.I)
 NINJA = re.compile(r"\[(\d+)/(\d+)\]")
 PREP_STAGE = re.compile(r"\[(\d+)/(\d+)\]\(([\w.-]+)/([\w.-]+?)(?:#\d+)?\):\s*(.*)")
 DOCKER_STAGE = re.compile(r"^#\d+ \[([^\]]+)\]\s*(.*)")
+# cl.exe (MSBuild /v:minimal) echoes each source file name on its own line.
+MSVC_SOURCE = re.compile(r"^\s{0,4}[\w.+\-]+\.(?:cpp|cc|cxx|c|mm)\s*$")
 
 ARGS = None
 RATE_SAMPLES = []  # (time, files done) of the app compile, shared by viewers
@@ -125,7 +127,9 @@ class LogState:
                 self.app = pair
             return
         stripped = line.lstrip()
-        if stripped.startswith("CompileC ") or stripped.startswith("CompileSwift "):
+        if (stripped.startswith("CompileC ") or stripped.startswith("CompileSwift ")
+                or MSVC_SOURCE.match(line)):
+            # xcodebuild and MSBuild print no [n/m]: count compiled sources.
             self.app_compiled += 1
         if line.startswith("[ERROR]") or line.startswith("[X] ") or "** BUILD FAILED **" in line:
             self.failed_line = line
@@ -134,7 +138,8 @@ class LogState:
         if self.app or self.app_compiled:
             return True
         last = (self.steps[-1] if self.steps else "").lower()
-        return any(k in last for k in ("configuring owpengram", "compiling owpengram", "packaging"))
+        return any(k in last for k in ("configuring owpengram", "compiling owpengram", "packaging",
+                                       "cmake configure", "msbuild"))
 
     def read_new(self):
         try:
@@ -154,14 +159,33 @@ class LogState:
         return new[-KEEP_LINES:] if first else new
 
 
+def pid_alive(pid):
+    if sys.platform != "win32":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    # Never os.kill() on Windows: any signal there terminates the process.
+    import ctypes
+    k32 = ctypes.windll.kernel32
+    handle = k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return False
+    try:
+        code = ctypes.c_ulong()
+        return bool(k32.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259  # STILL_ACTIVE
+    finally:
+        k32.CloseHandle(handle)
+
+
 def build_pid():
     try:
         with open(ARGS.pid_file) as f:
             pid = int(f.read().split()[0])
-        os.kill(pid, 0)
-        return pid
     except (OSError, ValueError, IndexError):
         return None
+    return pid if pid_alive(pid) else None
 
 
 def build_elapsed(running):
@@ -193,7 +217,41 @@ def estimate(state, running):
     return {"low": left * 0.85, "high": left * 1.25, "detail": f"{rate * 60:.0f} files/min"}
 
 
+_WIN_CPU = []  # last (idle, kernel, user) from GetSystemTimes
+
+
+def load_now():
+    """1-minute load average; on Windows, busy cores now (same scale: 0..cpus)."""
+    if hasattr(os, "getloadavg"):
+        return os.getloadavg()[0]
+    import ctypes
+    idle, kernel, user = ctypes.c_ulonglong(), ctypes.c_ulonglong(), ctypes.c_ulonglong()
+    ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user))
+    now = (idle.value, kernel.value, user.value)
+    busy = 0.0
+    if _WIN_CPU:
+        d_idle = now[0] - _WIN_CPU[0][0]
+        d_total = (now[1] - _WIN_CPU[0][1]) + (now[2] - _WIN_CPU[0][2])  # kernel includes idle
+        if d_total > 0:
+            busy = max(0.0, 1.0 - d_idle / d_total) * (os.cpu_count() or 1)
+    _WIN_CPU[:] = [now]
+    return busy
+
+
 def memory():
+    if sys.platform == "win32":
+        import ctypes
+
+        class MemStatus(ctypes.Structure):
+            _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                        ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                        ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                        ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                        ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+        st = MemStatus()
+        st.dwLength = ctypes.sizeof(MemStatus)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st))
+        return st.ullTotalPhys - st.ullAvailPhys, st.ullTotalPhys
     if sys.platform == "darwin":
         total = int(subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True).stdout or 0)
         vm = subprocess.run(["vm_stat"], capture_output=True, text=True).stdout
@@ -253,7 +311,7 @@ def status(state):
         "elapsed": build_elapsed(running),
         "log_mtime": mtime,
         "server_time": time.time(),
-        "load": [round(x, 2) for x in os.getloadavg()],
+        "load": [round(load_now(), 2)],
         "cpus": os.cpu_count(),
         "mem_used_gb": round(used / 2**30, 1),
         "mem_total_gb": round(total / 2**30, 1),

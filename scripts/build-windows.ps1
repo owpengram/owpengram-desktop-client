@@ -5,7 +5,10 @@ param(
     # Release is the default: Debug builds run 5-15x slower (no optimization,
     # MSVC debug iterators, assertions) and feel laggy when opening chats etc.
     [ValidateSet('Release', 'Debug')]
-    [string]$Configuration = 'Release'
+    [string]$Configuration = 'Release',
+    # Don't start the live LAN build page (http://<this-pc>:8090). The full
+    # log is still written to logs\build-windows.log.
+    [switch]$NoMonitor
 )
 
 Set-StrictMode -Version Latest
@@ -52,9 +55,71 @@ function Get-ApiCredentials {
     }
 }
 
-function Write-Step([string]$Text) { Write-Host "`n>> $Text" -ForegroundColor Yellow }
-function Write-Ok([string]$Text)   { Write-Host "[OK] $Text" -ForegroundColor Green }
-function Write-Err([string]$Text)   { Write-Host "[X] $Text" -ForegroundColor Red }
+# Whole-build log (logs\build-windows.log) + live LAN progress page, the same
+# tools/build-monitor/build_monitor.py the Linux and macOS scripts use. The
+# page reads only this log; 32-hex tokens (the API hash) are masked here
+# already, before they reach the file.
+$BuildLog = Join-Path $RepoRoot 'logs\build-windows.log'
+$BuildPidFile = Join-Path $RepoRoot 'logs\build-windows.pid'
+$MonitorPidFile = Join-Path $RepoRoot 'logs\build-monitor.pid'
+$script:BuildLogWriter = $null
+
+function Write-BuildLog([string]$Line) {
+    if ($script:BuildLogWriter) {
+        $script:BuildLogWriter.WriteLine(($Line -replace '\b[0-9a-fA-F]{32}\b', '***'))
+    }
+}
+
+function Open-BuildLog {
+    New-Item -ItemType Directory -Force -Path (Split-Path $BuildLog) | Out-Null
+    $stream = [System.IO.File]::Open($BuildLog, 'Create', 'Write', 'ReadWrite')
+    $script:BuildLogWriter = New-Object System.IO.StreamWriter($stream, (New-Object System.Text.UTF8Encoding $false))
+    $script:BuildLogWriter.AutoFlush = $true
+    Set-Content -Path $BuildPidFile -Value $PID -Encoding ASCII
+    Write-BuildLog "START $(Get-Date)"
+    Write-Host "Build log: $BuildLog" -ForegroundColor DarkGray
+}
+
+function Close-BuildLog([int]$Code) {
+    Write-BuildLog "EXIT $Code $(Get-Date)"
+    if ($script:BuildLogWriter) { $script:BuildLogWriter.Dispose(); $script:BuildLogWriter = $null }
+}
+
+function Start-BuildMonitor([string]$Subtitle) {
+    if ($NoMonitor -or $env:OWPENGRAM_BUILD_MONITOR -eq '0') { return }
+    $python = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $python) {
+        Write-Host '[WARN] python not found - live build page disabled.' -ForegroundColor Yellow
+        return
+    }
+    # One page per checkout: replace the one an earlier build left running
+    # (only if that pid really is a python process - pids get reused).
+    if (Test-Path $MonitorPidFile) {
+        $old = Get-Process -Id ([int](Get-Content $MonitorPidFile -Raw).Trim()) -ErrorAction SilentlyContinue
+        if ($old -and $old.ProcessName -like 'python*') { Stop-Process -Id $old.Id -Force; Start-Sleep -Seconds 1 }
+    }
+    $port = if ($env:OWPENGRAM_BUILD_MONITOR_PORT) { $env:OWPENGRAM_BUILD_MONITOR_PORT } else { '8090' }
+    $monitorScript = Join-Path $RepoRoot 'tools\build-monitor\build_monitor.py'
+    $arguments = @("`"$monitorScript`"", '--log', "`"$BuildLog`"", '--pid-file', "`"$BuildPidFile`"",
+        '--port', $port, '--title', '"OwpenGram - Windows build"', '--subtitle', "`"$Subtitle`"")
+    # Hidden window of its own: it outlives this console, so the page keeps
+    # showing the result (or the error) after the build ends.
+    $monitor = Start-Process -FilePath $python.Source -ArgumentList $arguments -WindowStyle Hidden -PassThru
+    Set-Content -Path $MonitorPidFile -Value $monitor.Id -Encoding ASCII
+    Start-Sleep -Seconds 1
+    if ($monitor.HasExited) {
+        Write-Host "[WARN] Live build page did not start (port $port busy?)." -ForegroundColor Yellow
+        return
+    }
+    $ip = (Get-NetIPConfiguration -ErrorAction SilentlyContinue | Where-Object { $_.IPv4DefaultGateway } |
+        Select-Object -First 1 | ForEach-Object { $_.IPv4Address.IPAddress }) | Select-Object -First 1
+    if (-not $ip) { $ip = 'localhost' }
+    Write-Host "Live build page: http://${ip}:$port  (-NoMonitor to skip; Windows may ask to allow python through the firewall)" -ForegroundColor Cyan
+}
+
+function Write-Step([string]$Text) { Write-Host "`n>> $Text" -ForegroundColor Yellow; Write-BuildLog ">> $Text" }
+function Write-Ok([string]$Text)   { Write-Host "[OK] $Text" -ForegroundColor Green; Write-BuildLog "[OK] $Text" }
+function Write-Err([string]$Text)   { Write-Host "[X] $Text" -ForegroundColor Red; Write-BuildLog "[X] $Text" }
 
 function Read-Line([string]$Prompt, [string]$Default) {
     $suffix = if ([string]::IsNullOrWhiteSpace($Default)) { '' } else { " [$Default]" }
@@ -133,6 +198,7 @@ function Invoke-Vs([string]$Command, [string]$WorkingDirectory, [string]$Label) 
 
     Write-Host "cmd: $Command" -ForegroundColor DarkGray
     Write-Host "log: $logFile" -ForegroundColor DarkGray
+    Write-BuildLog "cmd: $Command"
 
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = 'cmd.exe'
@@ -155,7 +221,7 @@ function Invoke-Vs([string]$Command, [string]$WorkingDirectory, [string]$Label) 
                 $reader = New-Object System.IO.StreamReader($stream, [System.Text.Encoding]::UTF8)
                 while (-not $reader.EndOfStream) {
                     $line = $reader.ReadLine()
-                    if (-not [string]::IsNullOrWhiteSpace($line)) { Write-Host $line }
+                    if (-not [string]::IsNullOrWhiteSpace($line)) { Write-Host $line; Write-BuildLog $line }
                 }
                 $offset = $stream.Position
             }
@@ -227,6 +293,10 @@ try {
         Write-Ok "Release number: $OwpengramBuild (must match tag O$OwpengramBuild once this is published)"
     }
 
+    Open-BuildLog
+    $branch = (& git -C $RepoRoot rev-parse --abbrev-ref HEAD 2>$null)
+    Start-BuildMonitor "$env:COMPUTERNAME - branch $branch - $Configuration - release $OwpengramBuild"
+
     # Servers are now chosen at runtime, so no address/port input is needed.
     # Patching the owpengram default profile is optional: it only runs when both
     # -ServerHost and -ServerPort are passed explicitly.
@@ -292,6 +362,7 @@ try {
         $exe = Join-Path $RepoRoot "out\$Configuration\$name"
         if (Test-Path $exe) {
             Write-Ok "EXE: $exe"
+            Close-BuildLog 0
             exit 0
         }
     }
@@ -299,5 +370,6 @@ try {
 }
 catch {
     Write-Err $_.Exception.Message
+    Close-BuildLog 1
     exit 1
 }

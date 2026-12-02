@@ -45,10 +45,15 @@ owpg_build_monitor_start() {
         echo "[WARN] python3 not found - live build page disabled (log: $OWPG_BUILD_LOG)"
         return 0
     fi
-    # One page per checkout: replace the one an earlier build left running.
+    # One page per checkout: replace the one an earlier build left running
+    # (only if that pid really is the monitor - pids get reused).
     if [ -f "$mon_pid_file" ]; then
-        kill "$(cat "$mon_pid_file")" 2>/dev/null || true
-        sleep 1
+        local old_pid
+        old_pid="$(cat "$mon_pid_file")"
+        if ps -p "$old_pid" -o command= 2>/dev/null | grep -q build_monitor.py; then
+            kill "$old_pid" 2>/dev/null || true
+            sleep 1
+        fi
     fi
     # Ignore Ctrl+C in the page process, so stopping a build keeps the page
     # (and the error it shows) up. Python keeps an inherited SIG_IGN.
