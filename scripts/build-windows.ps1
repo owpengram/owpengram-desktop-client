@@ -22,6 +22,7 @@ $OfficialServerFile = Join-Path $RepoRoot 'Telegram\SourceFiles\owpengram\owpeng
 $SolutionPath = Join-Path $RepoRoot 'out\Telegram.sln'
 $LibrariesRoot = (Resolve-Path (Join-Path $RepoRoot '..')).Path
 $LibrariesMarker = Join-Path $LibrariesRoot 'Libraries\win64\local'
+$PrepareStampFile = Join-Path $LibrariesRoot 'Libraries\win64\owpengram-prepare.stamp'
 
 $TestApiId = '17349'
 $TestApiHash = '344583e45741c457fe1862106095a5eb'
@@ -179,6 +180,21 @@ function Find-VcVars {
 # ffmpeg's prepare script appends ":$PKG_CONFIG_PATH". When the variable is
 # empty the trailing ':' stops MSYS from converting the path for the native
 # ucrt64 pkg-config, and ffmpeg then fails with "dav1d not found".
+function Get-RequestedQtVersion {
+    $file = Join-Path $RepoRoot 'Telegram\build\qt_version.py'
+    if (-not (Test-Path $file)) { return $null }
+    $match = Select-String -Path $file -Pattern "os\.environ\['QT'\]\s*=\s*'([0-9.]+)'" | Select-Object -First 1
+    if ($match) { return $match.Matches[0].Groups[1].Value }
+    return $null
+}
+
+function Get-PrepareStamp {
+    $files = @('Telegram\build\prepare\prepare.py', 'Telegram\build\qt_version.py') |
+        ForEach-Object { Join-Path $RepoRoot $_ } |
+        Where-Object { Test-Path $_ }
+    return (($files | ForEach-Object { (Get-FileHash -Algorithm SHA256 $_).Hash }) -join ';')
+}
+
 function Get-PrepareEnvPrefix {
     $pc = Join-Path (Split-Path $RepoRoot -Parent) 'Libraries\win64\local\lib\pkgconfig'
     $posix = '/' + $pc.Substring(0, 1).ToLower() + $pc.Substring(2).Replace('\', '/')
@@ -329,13 +345,39 @@ try {
     finally { Pop-Location }
     Write-Ok 'Submodules OK'
 
-    if (-not (Test-Path $LibrariesMarker)) {
-        Write-Step 'Prepare libraries (first time, long)'
+    # prepare is incremental (cache_keys per library), so it is re-run whenever
+    # an upstream merge changes prepare.py / qt_version.py or the requested Qt
+    # is not built yet; otherwise it is skipped as before.
+    $qtVersion = Get-RequestedQtVersion
+    $qtDir = if ($qtVersion) { Join-Path $LibrariesRoot "Libraries\win64\Qt-$qtVersion" } else { $null }
+    $prepareStamp = Get-PrepareStamp
+    $previousStamp = if (Test-Path $PrepareStampFile) { (Get-Content $PrepareStampFile -Raw).Trim() } else { '' }
+    $prepareReason = $null
+    if (-not (Test-Path $LibrariesMarker)) { $prepareReason = 'first time, long' }
+    elseif ($qtDir -and -not (Test-Path $qtDir)) { $prepareReason = "Qt $qtVersion not built yet, long" }
+    elseif ($previousStamp -ne $prepareStamp) { $prepareReason = 'prepare.py changed since the last prepare' }
+
+    if ($prepareReason) {
+        Write-Step "Prepare libraries ($prepareReason)"
         # Qt 6, like upstream tdesktop (its Windows default since 7.3.5).
         Invoke-Vs -Command ((Get-PrepareEnvPrefix) + 'Telegram\build\prepare\win.bat silent') -WorkingDirectory $RepoRoot -Label 'prepare'
+        Set-Content -Path $PrepareStampFile -Value $prepareStamp -Encoding ascii
     }
     else {
-        Write-Ok 'Libraries present, skip prepare'
+        Write-Ok "Libraries present (Qt $qtVersion), skip prepare"
+    }
+
+    # A CMake cache configured against another Qt fails with "Configured Qt
+    # version X does not match requested version Y": drop it so configure
+    # starts clean (the build tree is rebuilt anyway after a Qt change).
+    $cmakeCache = Join-Path $RepoRoot 'out\CMakeCache.txt'
+    if ($qtVersion -and (Test-Path $cmakeCache)) {
+        $qtDirLine = Select-String -Path $cmakeCache -Pattern '^Qt6_DIR:PATH=(.*)$' | Select-Object -First 1
+        if ($qtDirLine -and $qtDirLine.Matches[0].Groups[1].Value -notmatch [regex]::Escape("Qt-$qtVersion")) {
+            Remove-Item -Force $cmakeCache
+            Remove-Item -Recurse -Force (Join-Path $RepoRoot 'out\CMakeFiles') -ErrorAction SilentlyContinue
+            Write-Ok "Dropped CMake cache configured for another Qt (now $qtVersion)"
+        }
     }
 
     Write-Step 'CMake configure'
