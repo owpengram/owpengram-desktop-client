@@ -7,37 +7,39 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "boxes/passcode_box.h"
 
-#include "base/bytes.h"
-#include "lang/lang_keys.h"
-#include "ui/boxes/confirm_box.h"
-#include "base/unixtime.h"
-#include "mainwindow.h"
-#include "apiwrap.h"
 #include "api/api_cloud_password.h"
-#include "main/main_session.h"
-#include "main/main_domain.h"
-#include "mtproto/mtproto_response.h"
+#include "apiwrap.h"
+#include "base/qt/qt_common_adapters.h"
+#include "base/bytes.h"
+#include "base/unixtime.h"
 #include "core/application.h"
-#include "storage/storage_domain.h"
-#include "ui/layers/generic_box.h"
-#include "ui/text/text_utilities.h"
-#include "ui/widgets/buttons.h"
-#include "ui/widgets/fields/input_field.h"
-#include "ui/widgets/fields/password_input.h"
-#include "ui/widgets/labels.h"
-#include "ui/wrap/fade_wrap.h"
-#include "ui/wrap/vertical_layout.h"
-#include "ui/painter.h"
-#include "ui/rect.h"
+#include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
+#include "main/main_domain.h"
+#include "main/main_session.h"
+#include "mainwindow.h"
+#include "mtproto/mtproto_response.h"
 #include "passport/passport_encryption.h"
 #include "passport/passport_panel_edit_contact.h"
 #include "settings/sections/settings_privacy_security.h"
 #include "settings/settings_common.h"
+#include "storage/storage_domain.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/layers/generic_box.h"
+#include "ui/text/text_utilities.h"
+#include "ui/widgets/fields/input_field.h"
+#include "ui/widgets/fields/password_input.h"
+#include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
+#include "ui/wrap/fade_wrap.h"
+#include "ui/wrap/vertical_layout.h"
+#include "ui/rect.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_layers.h"
 #include "styles/style_passcode_box.h"
-#include "base/qt/qt_common_adapters.h"
+
+#include <QtGui/QPainter>
 
 namespace {
 
@@ -479,7 +481,7 @@ void PasscodeBox::submit() {
 void PasscodeBox::paintEvent(QPaintEvent *e) {
 	BoxContent::paintEvent(e);
 
-	Painter p(this);
+	auto p = QPainter(this);
 
 	int32 abouty = (_passwordHint->isHidden() ? ((_reenterPasscode->isHidden() ? (_oldPasscode->y() + (_showRecoverLink && !_hintText.isEmpty() ? st::passcodeTextLine : 0)) : _reenterPasscode->y()) + st::passcodeSkip) : _passwordHint->y()) + _oldPasscode->height() + st::passcodeLittleSkip + st::passcodeAboutSkip;
 	p.setPen(st::boxTextFg);
@@ -1425,7 +1427,7 @@ void RecoverBox::prepare() {
 void RecoverBox::paintEvent(QPaintEvent *e) {
 	BoxContent::paintEvent(e);
 
-	Painter p(this);
+	auto p = QPainter(this);
 
 	p.setFont(st::normalFont);
 	p.setPen(st::boxTextFg);

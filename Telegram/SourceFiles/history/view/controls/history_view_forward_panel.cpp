@@ -7,34 +7,35 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/controls/history_view_forward_panel.h"
 
-#include "history/history.h"
-#include "history/history_item.h"
-#include "history/history_item_helpers.h"
-#include "history/history_item_components.h"
-#include "history/view/history_view_item_preview.h"
+#include "apiwrap.h"
+#include "boxes/peer_list_controllers.h"
+#include "core/ui_integration.h"
+#include "data/data_changes.h"
+#include "data/data_forum_topic.h"
+#include "data/data_media_types.h"
 #include "data/data_saved_sublist.h"
 #include "data/data_session.h"
-#include "data/data_media_types.h"
-#include "data/data_forum_topic.h"
 #include "data/data_user.h"
+#include "history/view/history_view_item_preview.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
+#include "history/history_item_helpers.h"
 #include "iv/editor/iv_editor_session.h"
+#include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "ui/chat/forward_options_box.h"
 #include "ui/effects/spoiler_mess.h"
 #include "ui/text/text_options.h"
 #include "ui/text/text_utilities.h"
-#include "ui/painter.h"
 #include "ui/power_saving.h"
-#include "core/ui_integration.h"
-#include "lang/lang_keys.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 
-#include "apiwrap.h"
-#include "boxes/peer_list_controllers.h"
-#include "data/data_changes.h"
+#include <QtGui/QPainter>
 
 namespace HistoryView::Controls {
 namespace {
@@ -267,23 +268,24 @@ void ForwardPanel::editToNextOption() {
 }
 
 void ForwardPanel::paint(
-		Painter &p,
+		QPainter &p,
 		int x,
 		int y,
 		int available,
-		int outerWidth) const {
+		int outerWidth,
+		bool paused) const {
 	if (empty()) {
 		return;
 	}
 	const_cast<ForwardPanel*>(this)->checkTexts();
 	const auto now = crl::now();
-	const auto paused = p.inactive();
 	const auto pausedSpoiler = paused || On(PowerSaving::kChatSpoiler);
 	const auto firstItem = _data.items.front();
 	const auto firstMedia = firstItem->media();
 	const auto hasPreview = (_data.items.size() < 2)
 		&& firstMedia
-		&& firstMedia->hasReplyPreview();
+		&& firstMedia->hasReplyPreview()
+		&& firstItem->computeUnavailableReason().isEmpty();
 	const auto preview = hasPreview ? firstMedia->replyPreview() : nullptr;
 	const auto spoiler = preview && firstMedia->hasSpoiler();
 	if (!spoiler) {
@@ -312,11 +314,14 @@ void ForwardPanel::paint(
 		available -= skip;
 	}
 	p.setPen(st::historyReplyNameFg);
-	_from.drawElided(
+	_from.draw(
 		p,
-		x,
-		y + st::msgReplyPadding.top(),
-		available);
+		{
+			.position = { x, y + st::msgReplyPadding.top() },
+			.availableWidth = available,
+			.paused = paused,
+			.elisionLines = 1,
+		});
 	p.setPen(st::historyComposeAreaFg);
 	_text.draw(p, {
 		.position = QPoint(

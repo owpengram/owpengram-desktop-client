@@ -42,6 +42,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/painter.h"
 #include "ui/ui_utility.h"
 #include "ui/vertical_list.h"
+
 #include "styles/style_boxes.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_info.h"
@@ -139,7 +140,7 @@ public:
 		QImage *link = nullptr);
 
 	void paintStatusText(
-		Painter &p,
+		QPainter &p,
 		const style::PeerListItem &st,
 		int x,
 		int y,
@@ -169,7 +170,7 @@ Row::Row(
 }
 
 void Row::paintStatusText(
-		Painter &p,
+		QPainter &p,
 		const style::PeerListItem &st,
 		int x,
 		int y,
@@ -203,7 +204,7 @@ PaintRoundImageCallback Row::generatePaintUserpicCallback(
 		return PeerListRow::generatePaintUserpicCallback(forceRound);
 	}
 	return [=](
-			Painter &p,
+			QPainter &p,
 			int x,
 			int y,
 			int outerWidth,
@@ -218,7 +219,7 @@ PaintRoundImageCallback Row::generatePaintUserpicCallback(
 		}
 		_userpic.fill(Qt::transparent);
 
-		auto q = Painter(&_userpic);
+		auto q = QPainter(&_userpic);
 		auto hq = PainterHighQualityEnabler(q);
 		auto paint = PeerListRow::generatePaintUserpicCallback(forceRound);
 		paint(q, 0, 0, size, size);
@@ -807,7 +808,9 @@ void InnerWidget::setupSort(not_null<Ui::RpWidget*> label) {
 		};
 		for (const auto order : orders) {
 			const auto chosen = (order == _sort.current());
-			menu->addAction(phrase(order).text, crl::guard(this, [=] {
+			const auto text = phrase(order).text;
+			const auto item = text.left(1).toUpper() + text.mid(1);
+			menu->addAction(item, crl::guard(this, [=] {
 				_sort = order;
 			}), chosen ? &st::mediaPlayerMenuCheck : nullptr);
 		}

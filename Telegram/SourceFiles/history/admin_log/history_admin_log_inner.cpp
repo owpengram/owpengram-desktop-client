@@ -7,81 +7,83 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/admin_log/history_admin_log_inner.h"
 
-#include "history/history.h"
-#include "history/view/media/history_view_media.h"
-#include "history/view/media/history_view_web_page.h"
-#include "history/history_item.h"
-#include "history/history_item_helpers.h"
-#include "history/history_item_components.h"
-#include "history/history_item_reply_markup.h"
-#include "history/history_item_text.h"
-#include "history/admin_log/history_admin_log_section.h"
-#include "history/admin_log/history_admin_log_filter.h"
-#include "history/view/history_view_context_menu.h"
-#include "history/view/history_view_message.h"
-#include "history/view/history_view_reply.h"
-#include "history/view/history_view_service_message.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/history_view_touch_speed.h"
-#include "chat_helpers/message_field.h"
-#include "boxes/sticker_set_box.h"
-#include "boxes/translate_box.h"
-#include "ui/boxes/confirm_box.h"
+#include "api/api_attached_stickers.h"
+#include "api/api_chat_participants.h"
+#include "api/api_report.h"
+#include "apiwrap.h"
 #include "base/platform/base_platform_info.h"
 #include "base/qt/qt_common_adapters.h"
 #include "base/qt/qt_key_modifiers.h"
+#include "base/call_delayed.h"
 #include "base/event_filter.h"
 #include "base/unixtime.h"
-#include "base/call_delayed.h"
-#include "mainwindow.h"
-#include "mainwidget.h"
-#include "core/application.h"
-#include "apiwrap.h"
-#include "api/api_chat_participants.h"
-#include "api/api_attached_stickers.h"
-#include "api/api_report.h"
-#include "window/window_session_controller.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
-#include "ui/chat/chat_theme.h"
-#include "ui/chat/chat_style.h"
-#include "ui/widgets/checkbox.h"
-#include "ui/widgets/expandable_peer_list.h"
-#include "ui/widgets/shadow.h"
-#include "ui/widgets/menu/menu_add_action_callback_factory.h"
-#include "ui/widgets/menu/menu_add_action_callback.h"
-#include "ui/widgets/menu/menu_item_base.h"
-#include "ui/widgets/popup_menu.h"
-#include "ui/image/image.h"
-#include "ui/text/text_utilities.h"
-#include "ui/inactive_press.h"
-#include "ui/painter.h"
-#include "ui/vertical_list.h"
-#include "ui/effects/path_shift_gradient.h"
-#include "ui/ui_utility.h"
-#include "core/click_handler_types.h"
-#include "core/file_utilities.h"
-#include "lang/lang_keys.h"
 #include "boxes/peers/edit_participant_box.h"
 #include "boxes/peers/edit_participants_box.h"
+#include "boxes/sticker_set_box.h"
+#include "boxes/translate_box.h"
+#include "chat_helpers/message_field.h"
+#include "core/application.h"
+#include "core/click_handler_types.h"
+#include "core/file_utilities.h"
 #include "data/data_changes.h"
-#include "data/data_session.h"
-#include "data/data_photo.h"
-#include "data/data_photo_media.h"
+#include "data/data_channel.h"
+#include "data/data_cloud_file.h"
 #include "data/data_document.h"
-#include "data/data_media_types.h"
 #include "data/data_file_click_handler.h"
 #include "data/data_file_origin.h"
-#include "data/data_cloud_file.h"
-#include "data/data_channel.h"
+#include "data/data_media_types.h"
+#include "data/data_photo.h"
+#include "data/data_photo_media.h"
+#include "data/data_session.h"
 #include "data/data_user.h"
+#include "history/admin_log/history_admin_log_filter.h"
+#include "history/admin_log/history_admin_log_section.h"
+#include "history/view/media/history_view_media.h"
+#include "history/view/media/history_view_web_page.h"
+#include "history/view/history_view_context_menu.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_message.h"
+#include "history/view/history_view_reply.h"
+#include "history/view/history_view_selection_modifier.h"
+#include "history/view/history_view_service_message.h"
+#include "history/view/history_view_touch_speed.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
+#include "history/history_item_helpers.h"
+#include "history/history_item_reply_markup.h"
+#include "history/history_item_text.h"
+#include "lang/lang_keys.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "mainwidget.h"
+#include "mainwindow.h"
 #include "tgw/tgw_log_box.h"
 #include "tgw/tgw_selection.h"
 #include "tgw/tgw_touch.h"
+#include "ui/boxes/confirm_box.h"
+#include "ui/chat/chat_style.h"
+#include "ui/chat/chat_theme.h"
+#include "ui/effects/path_shift_gradient.h"
+#include "ui/image/image.h"
+#include "ui/text/text_utilities.h"
+#include "ui/widgets/menu/menu_add_action_callback.h"
+#include "ui/widgets/menu/menu_add_action_callback_factory.h"
+#include "ui/widgets/menu/menu_item_base.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/expandable_peer_list.h"
+#include "ui/widgets/popup_menu.h"
+#include "ui/widgets/shadow.h"
+#include "ui/inactive_press.h"
+#include "ui/ui_utility.h"
+#include "ui/vertical_list.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 
+#include <QtGui/QPainter>
 #include <QtWidgets/QApplication>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
@@ -393,6 +395,8 @@ InnerWidget::InnerWidget(
 			repaintItem(data.view, data.rect);
 		}
 	}, lifetime());
+	session().downloaderTaskFinished(
+	) | rpl::on_next([=] { update(); }, lifetime());
 	session().data().viewResizeRequest(
 	) | rpl::on_next([=](auto view) {
 		if (myView(view)) {
@@ -2017,7 +2021,7 @@ void InnerWidget::paintEvent(QPaintEvent *e) {
 		_userpicsCache.clear();
 	});
 
-	Painter p(this);
+	auto p = QPainter(this);
 
 	auto clip = e->rect();
 	auto context = preparePaintContext(clip);
@@ -2158,7 +2162,7 @@ auto InnerWidget::viewForItem(const HistoryItem *item) -> Element* {
 	return nullptr;
 }
 
-void InnerWidget::paintEmpty(Painter &p, not_null<const Ui::ChatStyle*> st) {
+void InnerWidget::paintEmpty(QPainter &p, not_null<const Ui::ChatStyle*> st) {
 	auto rectWidth = st::historyAdminLogEmptyWidth;
 	auto innerWidth = rectWidth - st::historyAdminLogEmptyPadding.left() - st::historyAdminLogEmptyPadding.right();
 	auto rectHeight = st::historyAdminLogEmptyPadding.top() + _emptyText.countHeight(innerWidth) + st::historyAdminLogEmptyPadding.bottom();
@@ -2185,10 +2189,10 @@ void InnerWidget::keyPressEvent(QKeyEvent *e) {
 		_cancelSignal.fire({});
 	} else if (e == QKeySequence::Copy && canCopySelected()) {
 		copySelectedText();
-#ifdef Q_OS_MAC
+#ifdef Q_OS_MACOS
 	} else if (e->key() == Qt::Key_E && e->modifiers().testFlag(Qt::ControlModifier)) {
 		TextUtilities::SetClipboardText(getSelectedText(), QClipboard::FindBuffer);
-#endif // Q_OS_MAC
+#endif // Q_OS_MACOS
 	} else {
 		e->ignore();
 	}
@@ -2997,7 +3001,7 @@ void InnerWidget::mouseActionStart(const QPoint &screenPos, Qt::MouseButton butt
 		TextState dragState;
 		if (_trippleClickTimer.isActive() && (screenPos - _trippleClickPoint).manhattanLength() < QApplication::startDragDistance()) {
 			StateRequest request;
-			request.flags = Ui::Text::StateRequest::Flag::LookupSymbol;
+			request.flags |= Ui::Text::StateRequest::Flag::LookupSymbol;
 			dragState = _mouseActionItem->textState(_dragStartPosition, request);
 			if (dragState.cursor == CursorState::Text) {
 				repaintItem(std::exchange(_selectedItem, _mouseActionItem));
@@ -3013,7 +3017,7 @@ void InnerWidget::mouseActionStart(const QPoint &screenPos, Qt::MouseButton butt
 			}
 		} else if (Element::Pressed()) {
 			StateRequest request;
-			request.flags = Ui::Text::StateRequest::Flag::LookupSymbol;
+			request.flags |= Ui::Text::StateRequest::Flag::LookupSymbol;
 			dragState = _mouseActionItem->textState(_dragStartPosition, request);
 		}
 		if (_mouseSelectType != TextSelectType::Paragraphs) {
@@ -3031,7 +3035,9 @@ void InnerWidget::mouseActionStart(const QPoint &screenPos, Qt::MouseButton butt
 					_selectedTextSelection = _mouseActionItem->selectionFromStates(
 						_mouseTextAnchor,
 						dragState,
-						_mouseSelectType);
+						HistoryView::MouseTextSelectType(
+							_mouseSelectType,
+							_mouseTextAnchor));
 					_mouseAction = MouseAction::Selecting;
 					repaintItem(_mouseActionItem);
 				}
@@ -3188,7 +3194,7 @@ void InnerWidget::updateSelected() {
 	}
 
 	TextState dragState;
-	ClickHandlerHost *lnkhost = nullptr;
+	auto lnkhost = (ClickHandlerHost*)nullptr;
 	auto dragStateUserpic = false;
 	auto selectingText = _selectedItem
 		&& (view == _mouseActionItem)
@@ -3262,7 +3268,9 @@ void InnerWidget::updateSelected() {
 				_selectedTextSelection = _mouseActionItem->selectionFromStates(
 					_mouseTextAnchor,
 					dragState,
-					_mouseSelectType);
+					HistoryView::MouseTextSelectType(
+						_mouseSelectType,
+						_mouseTextAnchor));
 				repaintItem(_mouseActionItem);
 				if (!_wasSelectedText && !_selectedTextSelection.empty()) {
 					_wasSelectedText = true;

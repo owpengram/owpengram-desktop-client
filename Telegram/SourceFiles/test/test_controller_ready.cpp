@@ -51,6 +51,7 @@ struct ControllerRegistry {
 	case Type::Community: return u"Community"_q;
 	case Type::SavedSublist: return u"SavedSublist"_q;
 	case Type::SharedMedia: return u"SharedMedia"_q;
+	case Type::News: return u"News"_q;
 	}
 	Unexpected("Type in Test::SeparateTypeName.");
 }
@@ -335,7 +336,7 @@ struct RefusedTarget {
 	Core::App().enumerateWindows([&](not_null<Window::Controller*> window) {
 		result.registry.push_back(window.get());
 	});
-	for (const auto window : Core::App().windowStack()) {
+	for (const auto &window : Core::App().windowStack()) {
 		result.activation.push_back(window.get());
 	}
 	result.activePrimary = Core::App().activePrimaryWindow();

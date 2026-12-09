@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "data/data_auto_download.h"
 #include "data/notify/data_peer_notify_settings.h"
 #include "data/data_authorization.h"
+#include "data/data_auto_download.h"
 #include "data/data_message_reaction_id.h"
 #include "ui/rect_part.h"
 
@@ -30,6 +30,13 @@ namespace Main {
 class SessionSettings final {
 public:
 	SessionSettings();
+
+	void setAccountNotificationsMuted(bool muted) {
+		_accountNotificationsMuted = muted;
+	}
+	[[nodiscard]] bool accountNotificationsMuted() const {
+		return _accountNotificationsMuted;
+	}
 
 	[[nodiscard]] QByteArray serialize() const;
 	void addFromSerialized(const QByteArray &serialized, int writerVersion);
@@ -232,6 +239,7 @@ private:
 	bool _dialogsFiltersEnabled = false;
 	int _photoEditorHintShowsCount = 0;
 	int _disableSharingBoxShowsCount = 0;
+	bool _accountNotificationsMuted = false;
 	int _stashHintShowsCount = 0;
 	std::vector<TimeId> _mutePeriods;
 	TimeId _lastNonPremiumLimitDownload = 0;

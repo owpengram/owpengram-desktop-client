@@ -30,6 +30,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_iv.h"
 #include "styles/style_widgets.h"
 
+#include <QtGui/QPainter>
 #include <algorithm>
 #include <limits>
 #include <map>
@@ -3185,7 +3186,10 @@ void ConsiderStructuralListItemDropTargets(
 	}
 	for (auto &block : *blocks) {
 		auto result = MarkdownArticleAnchorExpansion();
-		if (PreparedBlockHasAnchor(block, anchorId)) {
+		const auto fold = (block.kind == PreparedBlockKind::Quote)
+			&& !block.collapseToggleId.isEmpty();
+		const auto target = PreparedBlockHasAnchor(block, anchorId);
+		if (target) {
 			result.found = true;
 			if (!expandTarget) {
 				return result;
@@ -3197,7 +3201,8 @@ void ConsiderStructuralListItemDropTargets(
 				expandTarget);
 		}
 		if (result.found) {
-			if (block.kind == PreparedBlockKind::Details
+			if ((block.kind == PreparedBlockKind::Details
+					|| (fold && !target))
 				&& block.collapsed) {
 				block.collapsed = false;
 				result.changed = true;
@@ -3223,29 +3228,6 @@ void ConsiderStructuralListItemDropTargets(
 		}
 	}
 	return nullptr;
-}
-
-void AppendPreparedBlocksText(
-		const std::vector<PreparedBlock> &blocks,
-		QString *to) {
-	const auto append = [&](const QString &text) {
-		if (text.isEmpty()) {
-			return;
-		}
-		if (!to->isEmpty()) {
-			to->append('\n');
-		}
-		to->append(text);
-	};
-	for (const auto &block : blocks) {
-		append(block.text.text);
-		for (const auto &row : block.tableRows) {
-			for (const auto &cell : row.cells) {
-				append(cell.text.text);
-			}
-		}
-		AppendPreparedBlocksText(block.children, to);
-	}
 }
 
 void ClearColorizedFormulaImages(std::vector<LaidOutBlock> *blocks) {
@@ -3760,6 +3742,7 @@ public:
 		int current);
 	[[nodiscard]] auto searchSources() const
 	-> std::vector<MarkdownArticleSearchSource>;
+	[[nodiscard]] rpl::producer<> searchSourcesChanges() const;
 	void updatePreparedLeaf(
 		const PreparedEditLeafSource &source,
 		const MarkdownArticleContent &prepared);
@@ -3797,7 +3780,7 @@ public:
 
 	void setVisibleTopBottom(int visibleTop, int visibleBottom);
 
-	void paint(Painter &p, const MarkdownArticlePaintContext &context);
+	void paint(QPainter &p, const MarkdownArticlePaintContext &context);
 
 	[[nodiscard]] MarkdownArticleHitTestResult hitTest(
 		QPoint point,
@@ -4177,6 +4160,7 @@ private:
 	std::vector<std::pair<QString, int>> _anchors;
 	std::vector<SelectableSegment> _segments;
 	std::vector<MarkdownArticleSearchMatch> _searchMatches;
+	rpl::event_stream<> _searchSourcesChanges;
 	int _currentSearchMatch = -1;
 	std::optional<LogicalVisibleRange> _visibleRange;
 	SegmentSpan _visibleSegmentSpan;
@@ -4328,7 +4312,20 @@ auto MarkdownArticle::Impl::searchSources() const
 		}
 		result.push_back(std::move(source));
 	}
+	auto folds = std::vector<QuoteFoldHiddenRange>();
+	CollectQuoteFoldHiddenRanges(_content.blocks.blocks, _blocks, &folds);
+	for (const auto &fold : folds) {
+		if (fold.segmentIndex < int(result.size())) {
+			auto &source = result[fold.segmentIndex];
+			source.detailsAnchorId = fold.toggleId;
+			AppendPreparedBlocksText(fold.blocks, &source.hiddenText);
+		}
+	}
 	return result;
+}
+
+rpl::producer<> MarkdownArticle::Impl::searchSourcesChanges() const {
+	return _searchSourcesChanges.events();
 }
 
 void MarkdownArticle::Impl::updatePreparedLeaf(
@@ -4601,7 +4598,7 @@ void MarkdownArticle::Impl::setVisibleTopBottom(int visibleTop, int visibleBotto
 }
 
 void MarkdownArticle::Impl::paint(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context) {
 	const auto &st = layoutStyle();
 	auto local = context;
@@ -4642,8 +4639,7 @@ void MarkdownArticle::Impl::paint(
 	} else if (!_revealLineCounts.counts.empty()) {
 		_revealLineCounts = {};
 	}
-	const auto &previousTextPalette = p.textPalette();
-	p.setTextPalette(textPalette);
+	local.textPalette = &textPalette;
 	PaintBlocks(
 		p,
 		_blocks,
@@ -4654,7 +4650,6 @@ void MarkdownArticle::Impl::paint(
 		std::max(_width, 1),
 		st,
 		local);
-	p.setTextPalette(previousTextPalette);
 	_retainedBlocks.clear();
 	_blocksPainted = true;
 }
@@ -4972,10 +4967,13 @@ MarkdownArticleAnchorExpansion MarkdownArticle::Impl::expandDetailsToAnchor(
 
 MarkdownArticleAnchorExpansion MarkdownArticle::Impl::expandDetailsBlock(
 		const QString &anchorId) {
-	const auto result = ExpandDetailsToAnchor(
-		&_content.blocks.blocks,
-		anchorId,
-		true);
+	auto result = ExpandQuoteFold(&_content.blocks.blocks, anchorId);
+	if (!result.found) {
+		result = ExpandDetailsToAnchor(
+			&_content.blocks.blocks,
+			anchorId,
+			true);
+	}
 	if (result.changed) {
 		invalidateLayout();
 	}
@@ -6726,6 +6724,7 @@ void MarkdownArticle::Impl::finalizeRelayout(int heightBottom) {
 	rebuildVisibleSegmentLookup();
 	_nextFormattedDateUpdate = CountBlocksFormattedDateUpdate(_blocks);
 	refreshMediaBlockBubbleRounding();
+	_searchSourcesChanges.fire({});
 }
 
 int MarkdownArticle::Impl::inlineButtonWidthCap() const {
@@ -6982,6 +6981,10 @@ auto MarkdownArticle::searchSources() const
 	return _impl->searchSources();
 }
 
+rpl::producer<> MarkdownArticle::searchSourcesChanges() const {
+	return _impl->searchSourcesChanges();
+}
+
 void MarkdownArticle::updatePreparedLeaf(
 		const PreparedEditLeafSource &source,
 		const MarkdownArticleContent &prepared) {
@@ -7068,7 +7071,7 @@ void MarkdownArticle::setVisibleTopBottom(int visibleTop, int visibleBottom) {
 }
 
 void MarkdownArticle::paint(
-		Painter &p,
+		QPainter &p,
 		const MarkdownArticlePaintContext &context) const {
 	_impl->paint(p, context);
 }

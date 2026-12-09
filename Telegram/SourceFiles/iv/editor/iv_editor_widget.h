@@ -7,19 +7,19 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "base/unique_qptr.h"
 #include "base/flat_map.h"
+#include "base/unique_qptr.h"
 #include "iv/editor/iv_editor_button_box.h"
 #include "iv/editor/iv_editor_clipboard_import.h"
 #include "iv/editor/iv_editor_insert_suggestions.h"
 #include "iv/editor/iv_editor_state.h"
 #include "iv/markdown/iv_markdown_article.h"
+#include "rpl/lifetime.h"
 #include "ui/style/style_core_types.h"
 #include "ui/widgets/fields/input_field.h"
 #include "ui/widgets/tooltip.h"
 #include "ui/dragging_scroll_manager.h"
 #include "ui/rp_widget.h"
-#include "rpl/lifetime.h"
 
 #include <rpl/event_stream.h>
 
@@ -31,7 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <optional>
 #include <vector>
 
-class Painter;
+class QPainter;
 class QEvent;
 class QContextMenuEvent;
 class QInputMethodEvent;
@@ -954,8 +954,8 @@ private:
 		QImage source,
 		bool spoiler,
 		State::ReplaceTarget target);
-	void paintMediaControls(Painter &p, QPoint topLeft);
-	void paintButtonRowControls(Painter &p, QPoint topLeft);
+	void paintMediaControls(QPainter &p, QPoint topLeft);
+	void paintButtonRowControls(QPainter &p, QPoint topLeft);
 	struct MediaControlLayout {
 		QRect threeDots;
 		QRect plus;
@@ -1107,6 +1107,7 @@ private:
 	int _inlineFieldRevealSuppressionDepth = 0;
 	std::unique_ptr<SearchController> _search;
 	rpl::variable<int> _searchSlideHeight = 0;
+
 };
 
 } // namespace Iv::Editor

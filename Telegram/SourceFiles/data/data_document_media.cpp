@@ -7,27 +7,27 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "data/data_document_media.h"
 
+#include "core/application.h"
+#include "core/core_settings.h"
+#include "core/mime_type.h"
 #include "data/data_document.h"
 #include "data/data_document_resolver.h"
-#include "data/data_session.h"
 #include "data/data_file_origin.h"
-#include "media/clip/media_clip_reader.h"
-#include "main/main_session.h"
-#include "main/main_session_settings.h"
+#include "data/data_session.h"
+#include "ffmpeg/ffmpeg_frame_generator.h"
+#include "history/history.h"
+#include "history/history_item.h"
 #include "lottie/lottie_animation.h"
 #include "lottie/lottie_frame_generator.h"
-#include "ffmpeg/ffmpeg_frame_generator.h"
-#include "history/history_item.h"
-#include "history/history.h"
-#include "window/themes/window_theme_preview.h"
-#include "core/core_settings.h"
-#include "core/application.h"
-#include "core/mime_type.h"
+#include "main/main_session.h"
+#include "main/main_session_settings.h"
+#include "media/clip/media_clip_reader.h"
 #include "storage/file_download.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/image/image_prepare.h"
 #include "ui/image/svg_preview.h"
 #include "ui/rect.h"
+#include "window/themes/window_theme_preview.h"
 
 #include <QtCore/QBuffer>
 #include <QtGui/QImageReader>
@@ -123,6 +123,18 @@ enum class FileType {
 			Qt::KeepAspectRatio,
 			Qt::SmoothTransformation)
 		: result;
+}
+
+[[nodiscard]] std::optional<QImage> ReadStickerImage(
+		const QByteArray &bytes,
+		const Core::FileLocation &location) {
+	if (!bytes.isEmpty()) {
+		return Images::Read({ .content = bytes }).image;
+	} else if (!location.accessEnable()) {
+		return std::nullopt;
+	}
+	const auto guard = gsl::finally([&] { location.accessDisable(); });
+	return Images::Read({ .path = location.name() }).image;
 }
 
 } // namespace
@@ -281,27 +293,72 @@ void DocumentMedia::setVideoThumbnail(QByteArray content) {
 	_videoThumbnailBytes = std::move(content);
 }
 
-void DocumentMedia::checkStickerLarge() {
+bool DocumentMedia::prepareStickerLarge() {
 	if (_sticker) {
-		return;
+		return false;
 	}
 	const auto data = _owner->sticker();
 	if (!data) {
-		return;
+		return false;
 	}
 	automaticLoad(_owner->stickerSetOrigin(), nullptr);
-	if (data->isAnimated() || !loaded()) {
+	return !data->isAnimated() && loaded();
+}
+
+void DocumentMedia::checkStickerLarge() {
+	if (_stickerLoading || !prepareStickerLarge()) {
 		return;
 	}
-	if (_bytes.isEmpty()) {
-		const auto &loc = _owner->location(true);
-		if (loc.accessEnable()) {
-			_sticker = std::make_unique<Image>(loc.name());
-			loc.accessDisable();
-		}
-	} else {
-		_sticker = std::make_unique<Image>(_bytes);
+	auto location = _bytes.isEmpty()
+		? _owner->location(true)
+		: Core::FileLocation();
+	const auto active = _owner->activeMediaView();
+	if ((_bytes.isEmpty() && location.isEmpty()) || active.get() != this) {
+		return;
 	}
+	_stickerLoading = true;
+	const auto weak = std::weak_ptr<DocumentMedia>(active);
+	const auto guard = base::make_weak(&_owner->session());
+	crl::async([=, bytes = _bytes] {
+		if (weak.expired()) {
+			return;
+		}
+		auto image = (bytes.isEmpty() && !location.check())
+			? std::optional<QImage>()
+			: ReadStickerImage(bytes, location);
+		crl::on_main(guard, [=, image = std::move(image)]() mutable {
+			const auto strong = weak.lock();
+			if (!strong) {
+				return;
+			}
+			strong->_stickerLoading = false;
+			const auto owner = strong->_owner;
+			if (image && !strong->_sticker) {
+				strong->_sticker = std::make_unique<Image>(std::move(*image));
+			} else if (!strong->_sticker && !strong->loaded(true)) {
+				strong->automaticLoad(owner->stickerSetOrigin(), nullptr);
+				return;
+			}
+			owner->owner().requestDocumentViewRepaint(owner);
+			owner->session().notifyDownloaderTaskFinished();
+		});
+	});
+}
+
+Image *DocumentMedia::getStickerLargeNow() {
+	if (!prepareStickerLarge()) {
+		return _sticker.get();
+	}
+	auto location = _bytes.isEmpty()
+		? _owner->location(true)
+		: Core::FileLocation();
+	auto image = ReadStickerImage(_bytes, location);
+	if (image) {
+		_sticker = std::make_unique<Image>(std::move(*image));
+	} else if (!loaded()) {
+		automaticLoad(_owner->stickerSetOrigin(), nullptr);
+	}
+	return _sticker.get();
 }
 
 void DocumentMedia::automaticLoad(
@@ -408,11 +465,15 @@ bool DocumentMedia::thumbnailEnoughForSticker() const {
 	return (size.width() >= 128) || (size.height() >= 128);
 }
 
-void DocumentMedia::checkStickerSmall() {
+bool DocumentMedia::stickerSmallFromThumbnail() const {
 	const auto data = _owner->sticker();
-	if ((data && data->isAnimated()) || thumbnailEnoughForSticker()) {
+	return (data && data->isAnimated()) || thumbnailEnoughForSticker();
+}
+
+void DocumentMedia::checkStickerSmall() {
+	if (stickerSmallFromThumbnail()) {
 		_owner->loadThumbnail(_owner->stickerSetOrigin());
-		if (data && data->isAnimated()) {
+		if (const auto data = _owner->sticker(); data && data->isAnimated()) {
 			automaticLoad(_owner->stickerSetOrigin(), nullptr);
 		}
 	} else {
@@ -426,11 +487,15 @@ Image *DocumentMedia::getStickerLarge() {
 }
 
 Image *DocumentMedia::getStickerSmall() {
-	const auto data = _owner->sticker();
-	if ((data && data->isAnimated()) || thumbnailEnoughForSticker()) {
+	return stickerSmallFromThumbnail() ? thumbnail() : _sticker.get();
+}
+
+Image *DocumentMedia::getStickerSmallNow() {
+	if (stickerSmallFromThumbnail()) {
+		checkStickerSmall();
 		return thumbnail();
 	}
-	return _sticker.get();
+	return getStickerLargeNow();
 }
 
 void DocumentMedia::checkStickerLarge(not_null<FileLoader*> loader) {

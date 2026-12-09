@@ -7,23 +7,24 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "history/view/media/history_view_game.h"
 
-#include "lang/lang_keys.h"
-#include "history/history_item_components.h"
-#include "history/history.h"
-#include "history/view/history_view_element.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/media/history_view_media_common.h"
-#include "ui/item_text_options.h"
-#include "ui/text/text_utilities.h"
-#include "ui/cached_round_corners.h"
-#include "ui/chat/chat_style.h"
-#include "ui/effects/ripple_animation.h"
-#include "ui/painter.h"
-#include "ui/power_saving.h"
 #include "core/ui_integration.h"
-#include "data/data_session.h"
 #include "data/data_game.h"
 #include "data/data_media_types.h"
+#include "data/data_session.h"
+#include "history/view/media/history_view_media_common.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_element.h"
+#include "history/history.h"
+#include "history/history_item_components.h"
+#include "lang/lang_keys.h"
+#include "ui/chat/chat_style.h"
+#include "ui/effects/ripple_animation.h"
+#include "ui/text/text_utilities.h"
+#include "ui/cached_round_corners.h"
+#include "ui/item_text_options.h"
+#include "ui/painter.h"
+#include "ui/power_saving.h"
+
 #include "styles/style_chat.h"
 
 namespace HistoryView {
@@ -141,7 +142,7 @@ QSize Game::countOptimalSize() {
 	minHeight += padding.top() + padding.bottom();
 
 	if (!_gameTagWidth) {
-		_gameTagWidth = st::msgDateFont->width(tr::lng_game_tag(tr::now).toUpper());
+		_gameTagWidth = st::msgDateFont->width(tr::lng_game_tag(tr::now, tr::upper));
 	}
 	return { maxWidth, minHeight };
 }
@@ -211,7 +212,7 @@ TextSelection Game::fromDescriptionSelection(
 	return ShiftItemSelection(selection, _title);
 }
 
-void Game::draw(Painter &p, const PaintContext &context) const {
+void Game::draw(QPainter &p, const PaintContext &context) const {
 	if (width() < st::msgPadding.left() + st::msgPadding.right() + 1) {
 		return;
 	}
@@ -252,32 +253,31 @@ void Game::draw(Painter &p, const PaintContext &context) const {
 	auto lineHeight = UnitedLineHeight();
 	if (_titleLines) {
 		p.setPen(cache->icon);
-		p.setTextPalette(useColorCollectible
+		const auto &titlePalette = useColorCollectible
 			? st->collectibleTextPalette(selected, colorCollectible)
 			: useColorIndex
 			? st->coloredTextPalette(selected, colorIndex)
-			: stm->semiboldPalette);
+			: stm->semiboldPalette;
 
 		auto endskip = 0;
 		if (_title.hasSkipBlock()) {
 			endskip = _parent->skipBlockWidth();
 		}
-		_title.drawLeftElided(
+		_title.draw(
 			p,
-			inner.left(),
-			tshift,
-			paintw,
-			width(),
-			_titleLines,
-			style::al_left,
-			0,
-			-1,
-			endskip,
-			false,
-			context.selection);
+			{
+				.position = style::rtlpoint(
+					inner.left(),
+					tshift,
+					width() - paintw),
+				.availableWidth = paintw,
+				.palette = &titlePalette,
+				.paused = context.paused,
+				.selection = context.selection,
+				.elisionLines = _titleLines,
+				.elisionRemoveFromEnd = endskip,
+			});
 		tshift += _titleLines * lineHeight;
-
-		p.setTextPalette(stm->textPalette);
 	}
 	if (_descriptionLines) {
 		p.setPen(stm->historyTextFg);
@@ -285,7 +285,7 @@ void Game::draw(Painter &p, const PaintContext &context) const {
 		if (_description.hasSkipBlock()) {
 			endskip = _parent->skipBlockWidth();
 		}
-		_parent->prepareCustomEmojiPaint(p, context, _description);
+		_parent->prepareCustomEmojiPaint(_description);
 		_description.draw(p, {
 			.position = { inner.left(), tshift },
 			.outerWidth = width(),
@@ -328,7 +328,12 @@ void Game::draw(Painter &p, const PaintContext &context) const {
 
 		p.setFont(st::msgDateFont);
 		p.setPen(st->msgDateImgFg());
-		p.drawTextLeft(gameX + st::msgDateImgPadding.x(), gameY + st::msgDateImgPadding.y(), pixwidth, tr::lng_game_tag(tr::now).toUpper());
+		Ui::DrawTextLeft(
+			p,
+			gameX + st::msgDateImgPadding.x(),
+			gameY + st::msgDateImgPadding.y(),
+			pixwidth,
+			tr::lng_game_tag(tr::now, tr::upper));
 
 		p.translate(-attachLeft, -attachTop);
 	}

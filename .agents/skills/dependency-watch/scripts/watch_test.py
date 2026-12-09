@@ -33,7 +33,7 @@ class SnapshotTests(unittest.TestCase):
         self.remote = self.root / 'remote'
         self.repo = self.root / 'checkout'
         self.remote.mkdir()
-        watch.git(self.remote, 'init', '-b', 'dev')
+        watch.git(self.remote, 'init', '-b', 'alpha')
         watch.git(self.remote, 'config', 'user.name', 'Fixture')
         watch.git(self.remote, 'config', 'user.email', 'fixture@example.invalid')
         for path in watch.REQUIRED:
@@ -41,7 +41,7 @@ class SnapshotTests(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text('fixture\n', encoding='utf-8')
         self.commit()
-        watch.git(self.root, 'clone', str(self.remote), str(self.repo))
+        watch.git(self.root, 'clone', '-o', 'private', str(self.remote), str(self.repo))
 
     def commit(self):
         watch.git(self.remote, 'add', '.')
@@ -61,6 +61,7 @@ class SnapshotTests(unittest.TestCase):
         result = watch.snapshot(self.repo)
         source = Path(result['run_directory']) / 'sources' / manifest
         self.assertEqual(source.read_text(), pinned)
+        self.assertEqual(result['ref'], 'private/alpha')
         self.assertTrue(result['fresh_fetch'])
         self.assertEqual(result['commit'], watch.git(self.remote, 'rev-parse', 'HEAD').decode().strip())
         self.assertEqual(result['gitlinks'], [{'path': 'third-party', 'object': oid}])
@@ -69,10 +70,26 @@ class SnapshotTests(unittest.TestCase):
         self.assertFalse((Path(result['storage_root']) / 'latest.md').exists())
 
     def test_fetch_failure_never_uses_stale_ref(self):
-        watch.git(self.repo, 'remote', 'set-url', 'origin', str(self.root / 'missing'))
+        watch.git(self.repo, 'remote', 'set-url', 'private', str(self.root / 'missing'))
         with self.assertRaises(subprocess.CalledProcessError):
             watch.snapshot(self.repo)
         self.assertFalse((self.repo / '.git/dependency-watch').exists())
+
+    def test_copied_library_binding_comes_from_remote(self):
+        manifest = 'Telegram/cmake/lib_quickjs.cmake'
+        pinned = 'set(quickjs_loc ${third_party_loc}/widget-sandbox/packages/ios/Sources/CQuickJS/quickjs)\n'
+        target = self.remote / manifest
+        target.parent.mkdir(parents=True)
+        target.write_text(pinned, encoding='utf-8')
+        self.commit()
+        local = self.repo / manifest
+        local.parent.mkdir(parents=True)
+        local.write_text('local unfinished edit\n', encoding='utf-8')
+        before = watch.git(self.repo, 'status', '--porcelain')
+        result = watch.snapshot(self.repo)
+        source = Path(result['run_directory']) / 'sources' / manifest
+        self.assertEqual(source.read_text(), pinned)
+        self.assertEqual(watch.git(self.repo, 'status', '--porcelain'), before)
 
     def test_missing_required_manifest_fails(self):
         (self.remote / 'snap/snapcraft.yaml').unlink()

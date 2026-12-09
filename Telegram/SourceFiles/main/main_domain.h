@@ -89,6 +89,7 @@ public:
 	[[nodiscard]] rpl::producer<Account*> activeValue() const;
 	[[nodiscard]] rpl::producer<> accountsChanges() const;
 	[[nodiscard]] Account *maybeLastOrSomeAuthedAccount();
+	[[nodiscard]] Account *maybeProductionAccount() const;
 	[[nodiscard]] int accountsAuthedCount() const;
 	// Authorized accounts on the official Telegram server (custom self-hosted
 	// servers are excluded). This is the count the Telegram limit applies to.

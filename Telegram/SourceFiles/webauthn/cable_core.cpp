@@ -5,11 +5,8 @@ the official desktop application for the Telegram messaging service.
 For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
-#define OPENSSL_SUPPRESS_DEPRECATED
-
 #include "webauthn/cable_core.h"
 
-#include <openssl/aes.h>
 #include <openssl/ec.h>
 #include <openssl/ecdh.h>
 #include <openssl/evp.h>
@@ -22,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 namespace Platform::WebAuthn::Cable {
 namespace {
@@ -147,12 +145,12 @@ std::optional<CborValue> DecodeOne(Reader &reader, int depth) {
 	}
 	switch (major) {
 	case 0:
-		if (argument > uint64_t(INT64_MAX)) {
+		if (argument > uint64_t(std::numeric_limits<int64_t>::max())) {
 			return std::nullopt;
 		}
 		return CborValue(int64_t(argument));
 	case 1:
-		if (argument > uint64_t(INT64_MAX)) {
+		if (argument > uint64_t(std::numeric_limits<int64_t>::max())) {
 			return std::nullopt;
 		}
 		return CborValue(int64_t(-1) - int64_t(argument));
@@ -791,13 +789,28 @@ std::optional<std::array<uint8_t, kEidSize>> DecryptAdvert(
 	if (!std::equal(tag.begin(), tag.end(), expected.begin())) {
 		return std::nullopt;
 	}
-	auto aes = AES_KEY();
-	if (AES_set_decrypt_key(aesKey.data(), 256, &aes) != 0) {
+	const auto context = EVP_CIPHER_CTX_new();
+	if (!context) {
 		return std::nullopt;
 	}
 	auto plaintext = std::array<uint8_t, kEidSize>();
-	AES_decrypt(body.data(), plaintext.data(), &aes);
-	if (plaintext[0] != 0) {
+	auto written = 0;
+	const auto ok = (EVP_DecryptInit_ex(
+		context,
+		EVP_aes_256_ecb(),
+		nullptr,
+		aesKey.data(),
+		nullptr) == 1)
+		&& (EVP_CIPHER_CTX_set_padding(context, 0) == 1)
+		&& (EVP_DecryptUpdate(
+			context,
+			plaintext.data(),
+			&written,
+			body.data(),
+			int(body.size())) == 1)
+		&& (written == int(body.size()));
+	EVP_CIPHER_CTX_free(context);
+	if (!ok || plaintext[0] != 0) {
 		return std::nullopt;
 	}
 	const auto domain = uint16_t(plaintext[14])

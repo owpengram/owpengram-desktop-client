@@ -46,6 +46,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 
+#include <QtGui/QPainter>
+
 namespace HistoryView {
 namespace {
 
@@ -211,6 +213,10 @@ WelcomeMessagesWidget::WelcomeMessagesWidget(
 }
 
 WelcomeMessagesWidget::~WelcomeMessagesWidget() {
+	if (const auto box = _sendFilesBox.data()) {
+		box->closeBox();
+	}
+	_composeControls->closeSendAsFileBox();
 	if (_notice) {
 		_notice->destroy();
 	}
@@ -248,6 +254,7 @@ void WelcomeMessagesWidget::setupComposeControls() {
 	_composeControls->setPasteToastParent(_scroll.data());
 	_composeControls->setHistory({
 		.history = _history.get(),
+		.lookupView = _inner->viewLookup(),
 		.sendActionFactory = [=] { return Api::SendAction(_history); },
 		.writeRestriction = std::move(writeRestriction),
 	});
@@ -444,6 +451,7 @@ bool WelcomeMessagesWidget::confirmSendingFiles(
 		.cancelled = _composeControls->restoreTextCallback(
 			insertTextOnCancel),
 	});
+	_sendFilesBox = box.data();
 	box->takeTextWithTagsRequests(
 	) | rpl::on_next([=](TextWithTags &&text) {
 		_composeControls->setText(std::move(text));
@@ -1183,7 +1191,7 @@ void WelcomeMessagesWidget::listOpenDocument(
 }
 
 void WelcomeMessagesWidget::listPaintEmpty(
-		Painter &p,
+		QPainter &p,
 		const Ui::ChatPaintContext &context) {
 	const auto &icon = st::welcomeEmptyIcon;
 	const auto fg = context.st->msgServiceFg();

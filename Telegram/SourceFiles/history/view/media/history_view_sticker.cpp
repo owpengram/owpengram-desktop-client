@@ -9,34 +9,36 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/options.h"
 #include "boxes/sticker_set_box.h"
-#include "history/history.h"
-#include "history/history_item_components.h"
-#include "history/history_item.h"
-#include "history/view/history_view_element.h"
-#include "history/view/history_view_cursor_state.h"
-#include "history/view/media/history_view_media_common.h"
-#include "history/view/media/history_view_sticker_player.h"
-#include "lang/lang_keys.h"
-#include "ui/image/image.h"
-#include "ui/chat/chat_style.h"
-#include "ui/effects/path_shift_gradient.h"
-#include "ui/text/custom_emoji_instance.h"
-#include "ui/emoji_config.h"
-#include "ui/painter.h"
-#include "ui/power_saving.h"
+#include "chat_helpers/stickers_lottie.h"
 #include "core/application.h"
-#include "core/core_settings.h"
 #include "core/click_handler_types.h"
-#include "window/window_session_controller.h"
-#include "data/data_session.h"
+#include "core/core_settings.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_file_click_handler.h"
 #include "data/data_file_origin.h"
-#include "chat_helpers/stickers_lottie.h"
+#include "data/data_session.h"
+#include "history/view/media/history_view_media_common.h"
+#include "history/view/media/history_view_sticker_player.h"
+#include "history/view/history_view_cursor_state.h"
+#include "history/view/history_view_element.h"
+#include "history/history.h"
+#include "history/history_item.h"
+#include "history/history_item_components.h"
+#include "lang/lang_keys.h"
+#include "ui/chat/chat_style.h"
+#include "ui/effects/path_shift_gradient.h"
+#include "ui/image/image.h"
+#include "ui/text/custom_emoji_instance.h"
+#include "ui/emoji_config.h"
+#include "ui/power_saving.h"
+#include "window/window_session_controller.h"
+
 #include "styles/style_chat.h"
 #include "styles/style_chat_helpers.h"
 #include "styles/style_menu_icons.h"
+
+#include <QtGui/QPainter>
 
 namespace HistoryView {
 namespace {
@@ -187,7 +189,11 @@ bool Sticker::readyToDrawAnimationFrame() {
 	}
 
 	ensureDataMediaCreated();
-	_dataMedia->checkStickerLarge();
+	if (_parent->context() == Context::MediaEditor) {
+		_dataMedia->automaticLoad(_data->stickerSetOrigin(), nullptr);
+	} else {
+		_dataMedia->checkStickerLarge();
+	}
 	const auto loaded = _dataMedia->loaded();
 	const auto waitingForPremium = hasPremiumEffect()
 		&& _dataMedia->videoThumbnailContent().isEmpty();
@@ -231,7 +237,7 @@ QSize Sticker::EmojiSize() {
 }
 
 void Sticker::draw(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		const QRect &r) {
 	if (!customEmojiPart()) {
@@ -252,7 +258,7 @@ void Sticker::draw(
 }
 
 void Sticker::paintSensitiveTag(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		const QRect &r) {
 	auto text = Ui::Text::String();
@@ -282,7 +288,14 @@ void Sticker::paintSensitiveTag(
 			outer.width(),
 			context.st->msgServiceFg()->c);
 	}
-	text.draw(p, real.x() + iconSkip, real.y(), width);
+	text.draw(
+		p,
+		{
+			.position = { real.x() + iconSkip, real.y() },
+			.availableWidth = width,
+			.palette = context.textPalette,
+			.paused = context.paused,
+		});
 }
 
 ClickHandlerPtr Sticker::link() {
@@ -309,7 +322,7 @@ void Sticker::stickerClearLoopPlayed() {
 }
 
 void Sticker::paintAnimationFrame(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		const QRect &r) {
 	const auto colored = (customEmojiPart() && _data->emojiUsesTextColor())
@@ -383,7 +396,7 @@ void Sticker::paintAnimationFrame(
 }
 
 bool Sticker::paintPixmap(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		const QRect &r) {
 	const auto pixmap = paintedPixmap(context);
@@ -412,7 +425,7 @@ bool Sticker::paintPixmap(
 }
 
 void Sticker::paintPath(
-		Painter &p,
+		QPainter &p,
 		const PaintContext &context,
 		const QRect &r) {
 	const auto pathGradient = _parent->delegate()->elementPathShiftGradient();
@@ -462,6 +475,8 @@ QPixmap Sticker::paintedPixmap(const PaintContext &context) const {
 		: _dataMedia->goodThumbnail();
 	const auto image = _sensitiveBlurred
 		? nullptr
+		: (_parent->context() == Context::MediaEditor)
+		? _dataMedia->getStickerLargeNow()
 		: _dataMedia->getStickerLarge();
 	if (image) {
 		return image->pix(useSize, { .colored = colored });

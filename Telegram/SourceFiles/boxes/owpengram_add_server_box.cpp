@@ -63,7 +63,7 @@ ServerLogoPicker::ServerLogoPicker(
 }
 
 void ServerLogoPicker::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	PainterHighQualityEnabler hq(p);
 	paintRipple(p, 0, 0);
 

@@ -7,10 +7,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "data/data_thread.h"
-#include "data/notify/data_peer_notify_settings.h"
 #include "base/flags.h"
+#include "data/notify/data_peer_notify_settings.h"
+#include "data/data_thread.h"
 
+class QPainter;
 class ChannelData;
 enum class ChatRestriction;
 
@@ -175,7 +176,7 @@ public:
 
 	void chatListPreloadData() override;
 	void paintUserpic(
-		Painter &p,
+		QPainter &p,
 		Ui::PeerUserpicView &view,
 		const Dialogs::Ui::PaintContext &context) const override;
 	void clearUserpicLoops();

@@ -7,12 +7,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "ui/rp_widget.h"
-#include "ui/round_rect.h"
-#include "ui/wrap/fade_wrap.h"
+#include "info/info_wrap_widget.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/numbers_animation.h"
-#include "info/info_wrap_widget.h"
+#include "ui/wrap/fade_wrap.h"
+#include "ui/round_rect.h"
+#include "ui/rp_widget.h"
 
 namespace style {
 struct InfoTopBar;
@@ -131,9 +131,8 @@ private:
 	[[nodiscard]] bool computeCanToggleStoryPin() const;
 	[[nodiscard]] bool computeAllStoriesInProfile() const;
 	void updateSelectionState();
+	void updatePackSelectionControls();
 	void createSelectionControls();
-
-	void performToggleStoryPin();
 
 	void setSearchField(
 		base::unique_qptr<Ui::InputField> field,
@@ -179,6 +178,7 @@ private:
 	QPointer<Ui::FadeWrap<Ui::LabelWithNumbers>> _selectionText;
 	QPointer<Ui::FadeWrap<Ui::IconButton>> _forward;
 	QPointer<Ui::FadeWrap<Ui::IconButton>> _delete;
+	QPointer<Ui::FadeWrap<Ui::IconButton>> _archive;
 	QPointer<Ui::FadeWrap<Ui::IconButton>> _toggleStoryInProfile;
 	QPointer<Ui::FadeWrap<Ui::IconButton>> _toggleStoryPin;
 	rpl::event_stream<SelectionAction> _selectionActionRequests;

@@ -18,7 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/branding.h"
 #include "core/core_settings.h"
 #include "core/sandbox.h"
-#include "boxes/peer_list_controllers.h"
+#include "boxes/contacts_box.h"
 #include "boxes/about_box.h"
 #include "lang/lang_keys.h"
 #include "storage/localstorage.h"
@@ -218,7 +218,7 @@ void MainWindow::createGlobalMenu() {
 		this,
 		[=] {
 			ensureWindowShown();
-			controller().showLogoutConfirmation();
+			controller().showLogoutOptions();
 		});
 
 	auto quit = file->addAction(
@@ -565,10 +565,6 @@ QString ScreenDisplayLabel(const QScreen *screen) {
 	}
 
 	return screen->name();
-}
-
-QRect ScreenAvailableGeometry(const QScreen *screen) {
-	return screen ? screen->availableGeometry() : QRect();
 }
 
 } // namespace Platform

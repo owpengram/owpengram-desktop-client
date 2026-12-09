@@ -7,9 +7,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
-#include "data/data_message_reaction_id.h"
 #include "base/timer.h"
 #include "base/type_traits.h"
+#include "data/data_message_reaction_id.h"
 #include "media/audio/media_audio_local_cache.h"
 
 class History;
@@ -55,6 +55,7 @@ enum class ManagerType {
 };
 
 enum class ChangeType {
+	AccountSelection,
 	SoundEnabled,
 	FlashBounceEnabled,
 	IncludeMuted,
@@ -118,6 +119,11 @@ public:
 	void clearReadFromSublist(
 		not_null<Data::SavedSublist*> sublist,
 		MsgId readTillId);
+	[[nodiscard]] bool accountSelected(
+		not_null<Main::Session*> session) const;
+	[[nodiscard]] bool otherAccountSelected(
+		not_null<Main::Session*> session) const;
+	void selectAccounts(Main::Session *onlyChange, bool enabled);
 	void clearFromSession(not_null<Main::Session*> session);
 	void clearFromItem(not_null<HistoryItem*> item);
 	void clearAll();
@@ -194,6 +200,8 @@ private:
 
 	[[nodiscard]] SkipState skipNotification(
 		Data::ItemNotification notification) const;
+	[[nodiscard]] bool allowsNotifications(
+		not_null<Main::Session*> session) const;
 	[[nodiscard]] SkipState computeSkipState(
 		Data::ItemNotification notification) const;
 	[[nodiscard]] Timing countTiming(

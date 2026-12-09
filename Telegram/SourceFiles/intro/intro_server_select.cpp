@@ -268,7 +268,7 @@ void ServerRow::updateLayout() {
 }
 
 void ServerRow::paintEvent(QPaintEvent *e) {
-	auto p = Painter(this);
+	auto p = QPainter(this);
 	p.setClipRect(e->rect());
 	PainterHighQualityEnabler hq(p);
 

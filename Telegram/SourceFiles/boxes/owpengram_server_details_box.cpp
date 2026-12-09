@@ -291,7 +291,7 @@ void StatusBlock::setOnline(bool online, int latencyMs) {
 	update();
 }
 void StatusBlock::paintEvent(QPaintEvent *e) {
-	Painter p(this);
+	auto p = QPainter(this);
 	p.setClipRect(e->rect());
 	PainterHighQualityEnabler hq(p);
 
