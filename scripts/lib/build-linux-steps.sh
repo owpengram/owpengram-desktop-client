@@ -159,13 +159,6 @@ build_project() {
 DOCKER_IMAGE_TAG="tdesktop:centos_env"
 
 ensure_docker_image() {
-    if docker image inspect "$DOCKER_IMAGE_TAG" >/dev/null 2>&1; then
-        ok "Docker image $DOCKER_IMAGE_TAG already built."
-        return
-    fi
-
-    step "Building Docker image $DOCKER_IMAGE_TAG (Rocky Linux 8 - portable baseline, one-time, long)"
-
     if ! python3 -c "import jinja2" >/dev/null 2>&1; then
         if command -v pacman >/dev/null 2>&1; then
             sudo pacman -S --needed python-jinja
@@ -227,8 +220,31 @@ EOF
     # so the embedded debug info was doing nothing but costing memory.
     local dockerfile_dir="$REPO_ROOT/Telegram/build/docker/centos_env"
     (cd "$dockerfile_dir" && JOBS="$build_jobs" LTO= DEBUG= python3 gen_dockerfile.py > /tmp/owpengram-centos_env.Dockerfile)
+
+    # An existing image is reused only if it was built from this exact
+    # Dockerfile and build context: an upstream merge that bumps Qt or adds
+    # libraries (7.5.2: tinyasr, tmarkdown, ...) must rebuild it, and the
+    # buildx cache keeps the unchanged stages quick.
+    local image_hash current_hash
+    image_hash=$( { cat /tmp/owpengram-centos_env.Dockerfile; (cd "$dockerfile_dir" && find . -type f -print0 | sort -z | xargs -0 sha256sum); } | sha256sum | cut -d' ' -f1)
+    current_hash=$(docker image inspect -f '{{ index .Config.Labels "owpengram.image-hash" }}' "$DOCKER_IMAGE_TAG" 2>/dev/null || true)
+    if [ "$current_hash" = "$image_hash" ]; then
+        ok "Docker image $DOCKER_IMAGE_TAG is up to date."
+        rm -f /tmp/owpengram-centos_env.Dockerfile
+        return
+    fi
+    if [ -n "$current_hash" ] || docker image inspect "$DOCKER_IMAGE_TAG" >/dev/null 2>&1; then
+        step "Docker image $DOCKER_IMAGE_TAG is out of date - rebuilding (changed stages only)"
+    else
+        step "Building Docker image $DOCKER_IMAGE_TAG (Rocky Linux 8 - portable baseline, one-time, long)"
+    fi
+
     docker buildx build --builder "$builder_name" --load \
-        -t "$DOCKER_IMAGE_TAG" -f /tmp/owpengram-centos_env.Dockerfile "$dockerfile_dir"
+        --label "owpengram.image-hash=$image_hash" \
+        -t "$DOCKER_IMAGE_TAG" -f /tmp/owpengram-centos_env.Dockerfile "$dockerfile_dir" || {
+        rm -f /tmp/owpengram-centos_env.Dockerfile
+        return 1
+    }
     rm -f /tmp/owpengram-centos_env.Dockerfile
 }
 
