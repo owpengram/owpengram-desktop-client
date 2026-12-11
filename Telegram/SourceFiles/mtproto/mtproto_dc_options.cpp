@@ -267,6 +267,33 @@ void DcOptions::setPublicKeysFromPem(const QString &pem) {
 	LOG(("MTP Error: could not read custom public RSA key."));
 }
 
+bool DcOptions::usesTelegramPublicKeys() const {
+	const auto telegram = [&] {
+		auto result = base::flat_set<uint64>();
+		const auto list = (_environment == Environment::Test)
+			? gsl::make_span(kTelegramTestPublicRSAKeys)
+			: gsl::make_span(kTelegramPublicRSAKeys);
+		for (const auto key : list) {
+			const auto parsed = RSAPublicKey(
+				bytes::make_span(key, strlen(key)));
+			if (parsed.valid()) {
+				result.emplace(parsed.fingerprint());
+			}
+		}
+		return result;
+	}();
+	ReadLocker lock(this);
+	if (_publicKeys.empty()) {
+		return false;
+	}
+	for (const auto &[fingerprint, key] : _publicKeys) {
+		if (!telegram.contains(fingerprint)) {
+			return false;
+		}
+	}
+	return true;
+}
+
 Environment DcOptions::environment() const {
 	return _environment;
 }

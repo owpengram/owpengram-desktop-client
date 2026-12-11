@@ -608,8 +608,9 @@ QString FormatEndpoint(const Server &server) {
 
 std::vector<Server> ListServers() {
 	auto result = std::vector<Server>();
-	result.push_back(TelegramServer());
+	// OwpenGram first, Telegram second, then the user's own servers.
 	result.push_back(OfficialServer());
+	result.push_back(TelegramServer());
 	for (const auto &custom : ReadCustomServers()) {
 		result.push_back(custom);
 	}

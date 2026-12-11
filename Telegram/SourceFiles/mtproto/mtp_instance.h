@@ -78,6 +78,13 @@ public:
 	[[nodiscard]] Config &config() const;
 	[[nodiscard]] const ConfigFields &configValues() const;
 	[[nodiscard]] DcOptions &dcOptions() const;
+
+	// OwpenGram: the api_id/api_hash to send to this instance's server.
+	// Our own Telegram credentials go to official Telegram only; any other
+	// server (ours or a third-party one) gets tdesktop's public test pair,
+	// so a self-hosted server can't collect and reuse them.
+	[[nodiscard]] int32 apiId() const;
+	[[nodiscard]] QString apiHash() const;
 	[[nodiscard]] Environment environment() const;
 	[[nodiscard]] bool isTestMode() const;
 	[[nodiscard]] QString deviceModel() const;

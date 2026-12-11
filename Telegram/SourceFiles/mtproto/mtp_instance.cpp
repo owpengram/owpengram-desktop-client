@@ -2219,6 +2219,27 @@ DcOptions &Instance::dcOptions() const {
 	return _private->dcOptions();
 }
 
+namespace {
+
+// tdesktop's public test credentials (see config.h). Self-hosted servers
+// don't check api_hash; api_id 17349 is reported as a desktop client.
+constexpr auto kSelfHostedApiId = 17349;
+constexpr auto kSelfHostedApiHash = "344583e45741c457fe1862106095a5eb";
+
+} // namespace
+
+int32 Instance::apiId() const {
+	return dcOptions().usesTelegramPublicKeys()
+		? int32(ApiId)
+		: int32(kSelfHostedApiId);
+}
+
+QString Instance::apiHash() const {
+	return dcOptions().usesTelegramPublicKeys()
+		? QString::fromLatin1(ApiHash)
+		: QString::fromLatin1(kSelfHostedApiHash);
+}
+
 Environment Instance::environment() const {
 	return _private->environment();
 }

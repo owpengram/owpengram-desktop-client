@@ -208,6 +208,7 @@ equivalent packages, CMake, Ninja, Git. Portable mode — Docker.
 
 - 🚀 [Server](https://github.com/owpengram/owpengram-server)
 - 🤖 [Android client](https://github.com/owpengram/owpengram-android-client)
+- 📱 [iPhone client](https://github.com/owpengram/owpengram-ios)
 - 🌐 [Web client](https://github.com/owpengram/owpengram-web-client)
 - 🎁 [Gift packs](https://github.com/owpengram/owpengram-giftpacks)
 - 🏢 [GitHub organization](https://github.com/owpengram)
@@ -216,6 +217,10 @@ equivalent packages, CMake, Ninja, Git. Portable mode — Docker.
 
 - 📢 Channel: [@owpengram](https://t.me/owpengram)
 - 💬 Chat: [Join the discussion](https://t.me/+sVB6Ymv70jEwNTAy)
+- 𝕏 X: [@owpengram](https://x.com/owpengram)
+- ▶️ YouTube: [@owpengram](https://www.youtube.com/@owpengram)
+- 🎵 TikTok: [@owpengram](https://www.tiktok.com/@owpengram)
+- 🌍 Website: [owpengram.org](https://owpengram.org)
 
 ## 📄 License
 

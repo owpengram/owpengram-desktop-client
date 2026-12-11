@@ -143,8 +143,8 @@ void EmailSignupWidget::submit() {
 	_sentPhone = phone;
 	_sentRequest = api().request(MTPauth_SendCode(
 		MTP_string(_sentPhone),
-		MTP_int(ApiId),
-		MTP_string(ApiHash),
+		MTP_int(api().instance().apiId()),
+		MTP_string(api().instance().apiHash()),
 		MTP_codeSettings(
 			MTP_flags(0),
 			MTPVector<MTPbytes>(),

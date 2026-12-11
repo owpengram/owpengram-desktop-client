@@ -87,6 +87,10 @@ public:
 	[[nodiscard]] bool optionsLocked() const;
 	void setBuiltInPublicKeys(bool telegram);
 	void setPublicKeysFromPem(const QString &pem);
+	// OwpenGram: true when new auth keys can only be created with Telegram's
+	// own RSA keys, i.e. the instance is talking to official Telegram. Only
+	// then may our Telegram api_id/api_hash be sent (see Instance::apiId).
+	[[nodiscard]] bool usesTelegramPublicKeys() const;
 	void addFromOther(DcOptions &&options);
 
 	[[nodiscard]] std::vector<DcId> configEnumDcIds() const;

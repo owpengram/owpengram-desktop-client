@@ -33,6 +33,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_phone_menu.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "main/main_app_config.h"
 #include "main/main_session_settings.h"
 #include "ui/text/format_values.h" // Ui::FormatPhone
 #include "ui/text/text_utilities.h"
@@ -128,12 +129,28 @@ rpl::producer<int32> ColorIdValue(not_null<Data::ForumTopic*> topic) {
 }
 
 rpl::producer<TextWithEntities> PhoneValue(not_null<UserData*> user) {
+	// OwpenGram: an account that signed up with an email has a random
+	// display number as its phone; its server sends the email in the app
+	// config (owpengram_account_email), and that is what the user knows, so
+	// show it instead of the number for the account itself.
+	const auto self = user->isSelf();
 	return rpl::merge(
 		Countries::Instance().updated(),
 		user->session().changes().peerFlagsValue(
 			user,
-			UpdateFlag::PhoneNumber) | rpl::to_empty
+			UpdateFlag::PhoneNumber) | rpl::to_empty,
+		(self
+			? user->session().appConfig().refreshed()
+			: rpl::never<>() | rpl::type_erased)
 	) | rpl::map([=] {
+		if (self) {
+			const auto email = user->session().appConfig().get<QString>(
+				u"owpengram_account_email"_q,
+				QString());
+			if (!email.isEmpty()) {
+				return tr::marked(email);
+			}
+		}
 		return tr::marked(Ui::FormatPhone(user->phone()));
 	});
 }
