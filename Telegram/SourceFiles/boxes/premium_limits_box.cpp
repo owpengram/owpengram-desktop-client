@@ -1040,19 +1040,49 @@ void FileSizeLimitBox(
 		&& premiumGb * 2000. == premiumLimit;
 
 	if (!exactGb) {
-		const auto limitBytes = int64(premiumLimit) * 512 * 1024;
-		box->setWidth(st::boxWideWidth);
-		box->setTitle(tr::lng_file_size_limit_title());
-		box->addRow(object_ptr<Ui::FlatLabel>(
-			box,
+		const auto defaultBytes = int64(defaultLimit) * 512 * 1024;
+		const auto premiumBytes = int64(premiumLimit) * 512 * 1024;
+		const auto tooLarge = (fileSizeBytes > uint64(premiumBytes));
+		const auto canUpgrade = !tooLarge
+			&& !session->premium()
+			&& session->premiumPossible();
+		const auto limitBytes = (tooLarge || session->premium())
+			? premiumBytes
+			: defaultBytes;
+		auto text = rpl::combine(
 			tr::lng_file_size_limit1(
 				lt_size,
 				rpl::single(tr::bold(Ui::FormatSizeText(limitBytes))),
 				tr::rich),
-			st::aboutRevokePublicLabel));
-		box->addButton(tr::lng_box_ok(), [=] {
-			box->closeBox();
+			(!canUpgrade
+				? rpl::single(TextWithEntities())
+				: tr::lng_file_size_limit2(
+					lt_size,
+					rpl::single(tr::bold(Ui::FormatSizeText(premiumBytes))),
+					tr::rich))
+		) | rpl::map([](TextWithEntities &&a, TextWithEntities &&b) {
+			return b.empty() ? a : a.append(QChar(' ')).append(std::move(b));
 		});
+		box->setWidth(st::boxWideWidth);
+		box->setTitle(tr::lng_file_size_limit_title());
+		box->addRow(object_ptr<Ui::FlatLabel>(
+			box,
+			std::move(text),
+			st::aboutRevokePublicLabel));
+		if (canUpgrade) {
+			box->addButton(tr::lng_limits_increase(), [=] {
+				Settings::ShowPremium(
+					session,
+					LimitsPremiumRef(u"upload_max_fileparts"_q));
+			});
+			box->addButton(tr::lng_cancel(), [=] {
+				box->closeBox();
+			});
+		} else {
+			box->addButton(tr::lng_box_ok(), [=] {
+				box->closeBox();
+			});
+		}
 		return;
 	}
 
