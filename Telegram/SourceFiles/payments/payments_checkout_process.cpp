@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QUrl>
 
 namespace Payments {
 namespace {
@@ -46,6 +47,23 @@ struct SessionProcesses {
 };
 
 base::flat_map<not_null<Main::Session*>, SessionProcesses> Processes;
+
+// OwpenGram: same scheme, host and port.
+[[nodiscard]] bool SameWebOrigin(const QString &a, const QString &b) {
+	const auto first = QUrl(a);
+	const auto second = QUrl(b);
+	if (!first.isValid() || !second.isValid() || first.host().isEmpty()) {
+		return false;
+	}
+	const auto scheme = first.scheme().toLower();
+	if (scheme != u"https"_q && scheme != u"http"_q) {
+		return false;
+	}
+	const auto defaultPort = (scheme == u"https"_q) ? 443 : 80;
+	return (second.scheme().toLower() == scheme)
+		&& !first.host().compare(second.host(), Qt::CaseInsensitive)
+		&& (first.port(defaultPort) == second.port(defaultPort));
+}
 
 [[nodiscard]] SessionProcesses &LookupSessionProcesses(
 		not_null<Main::Session*> session) {
@@ -769,6 +787,14 @@ std::optional<QDate> CheckoutProcess::panelOverrideExpireDateThreshold() {
 
 bool CheckoutProcess::panelWebviewNavigationAttempt(const QString &uri) {
 	if (Core::TryConvertUrlToLocal(uri) == uri) {
+		return true;
+	}
+	// OwpenGram: a self-hosted server's checkout page (the form's url,
+	// https://<server>/pay/<token>) can be on the account's own link host,
+	// which TryConvertUrlToLocal turns into owpg://, so the check above
+	// closed the panel as "Paid" before the page even loaded. Navigation
+	// that stays on the form url's own origin is the page itself.
+	if (SameWebOrigin(uri, _form->details().url)) {
 		return true;
 	}
 	// #TODO payments
