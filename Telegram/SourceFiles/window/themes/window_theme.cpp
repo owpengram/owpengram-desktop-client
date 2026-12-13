@@ -772,7 +772,10 @@ void ChatBackground::set(const Data::WallPaper &paper, QImage image) {
 			}
 		} else if (Data::IsDefaultWallPaper(_paper)
 			|| (_paper.backgroundColors().empty() && image.isNull())) {
-			setPaper(Data::DefaultWallPaper().withParamsFrom(_paper));
+			// OwpenGram: a saved default keeps Telegram's colours, use ours.
+			setPaper(Data::IsDefaultWallPaper(_paper)
+				? Data::DefaultWallPaper()
+				: Data::DefaultWallPaper().withParamsFrom(_paper));
 			image = ReadDefaultImage();
 		}
 		Local::writeBackground(
@@ -872,17 +875,13 @@ bool ChatBackground::adjustPaletteRequired() {
 		return Data::IsThemeWallPaper(_paper)
 			|| Data::details::IsTestingThemeWallPaper(_paper);
 	};
-	const auto usingDefaultBackground = [&] {
-		return Data::IsDefaultWallPaper(_paper)
-			|| Data::details::IsTestingDefaultWallPaper(_paper);
-	};
-
 	if (_editingTheme.has_value()) {
 		return false;
 	} else if (isNonDefaultThemeOrBackground() || nightMode()) {
 		return !usingThemeBackground();
 	}
-	return !usingDefaultBackground();
+	// OwpenGram: the stock service colours suit Telegram's green default only.
+	return true;
 }
 
 std::optional<Data::CloudTheme> ChatBackground::editingTheme() const {

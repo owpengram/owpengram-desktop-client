@@ -80,6 +80,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_page.h"
 #include "lang/lang_keys.h" // tr::lng_deleted(tr::now) in user name
 #include "main/main_app_config.h"
+#include "main/main_domain.h" // OwpenGram: AccountIsTelegram.
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mainwidget.h"
@@ -6053,12 +6054,18 @@ void Session::setWallpapers(const QVector<MTPWallPaper> &data, uint64 hash) {
 	_wallpapers.clear();
 	_wallpapers.reserve(data.size() + 2);
 
-	_wallpapers.push_back(Data::Legacy1DefaultWallPaper());
-	_wallpapers.back().setLocalImageAsThumbnail(std::make_shared<Image>(
-		u":/gui/art/bg_initial.jpg"_q));
+	// OwpenGram: Telegram's built-in legacy art only in Telegram accounts.
+	if (Main::Domain::AccountIsTelegram(&session().account())) {
+		_wallpapers.push_back(Data::Legacy1DefaultWallPaper());
+		_wallpapers.back().setLocalImageAsThumbnail(std::make_shared<Image>(
+			u":/gui/art/bg_initial.jpg"_q));
+	}
 	for (const auto &paper : data) {
 		if (const auto parsed = Data::WallPaper::Create(&session(), paper)) {
-			_wallpapers.push_back(*parsed);
+			// OwpenGram: the default id always means our built-in default.
+			if (!Data::IsDefaultWallPaper(*parsed)) {
+				_wallpapers.push_back(*parsed);
+			}
 		}
 	}
 

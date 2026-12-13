@@ -1,7 +1,7 @@
 <RCC>
   <qresource prefix="/gui">
-    <file alias="art/background.tgv">../../art/background.tgv</file>
-    <file alias="art/bg_thumbnail.png">../../art/bg_thumbnail.png</file>
+    <file alias="art/background.tgv">../../OwpenGram/art/background.tgv</file>
+    <file alias="art/bg_thumbnail.png">../../OwpenGram/art/bg_thumbnail.png</file>
     <file alias="art/bg_initial.jpg">../../art/bg_initial.jpg</file>
     <file alias="art/business_logo.png">../../OwpenGram/art/business_logo.png</file>
     <file alias="art/affiliate_logo.png">../../OwpenGram/art/affiliate_logo.png</file>

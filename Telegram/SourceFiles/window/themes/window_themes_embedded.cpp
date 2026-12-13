@@ -352,7 +352,7 @@ std::vector<EmbeddedScheme> EmbeddedThemes() {
 	return {
 		EmbeddedScheme{
 			EmbeddedType::Default,
-			qColor("9bd494"),
+			qColor("a9cdfa"), // OwpenGram: Daylight grid swatch.
 			qColor("eaffdc"),
 			qColor("ffffff"),
 			qColor("eaffdc"),

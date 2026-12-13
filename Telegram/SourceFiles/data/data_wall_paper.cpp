@@ -693,13 +693,14 @@ WallPaper WallPaper::FromEmojiId(const QString &emojiId) {
 }
 
 WallPaper WallPaper::ConstructDefault() {
+	// OwpenGram: "01 Daylight grid" (brand/wallpapers), pattern in art/background.tgv.
 	auto result = WallPaper(
 		kDefaultBackground
-	).withPatternIntensity(50).withBackgroundColors({
-		QColor(219, 221, 187),
-		QColor(107, 165, 135),
-		QColor(213, 216, 141),
-		QColor(136, 184, 132),
+	).withPatternIntensity(45).withBackgroundColors({
+		QColor(0xa9, 0xcd, 0xfa),
+		QColor(0xcf, 0xe3, 0xff),
+		QColor(0xe8, 0xf1, 0xff),
+		QColor(0x8f, 0xba, 0xf5),
 	});
 	result._flags |= WallPaperFlag::Default | WallPaperFlag::Pattern;
 	return result;
