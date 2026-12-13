@@ -342,6 +342,18 @@ void Colorize(EmbeddedScheme &scheme, const style::colorizer &colorizer) {
 	}
 }
 
+namespace {
+
+// OwpenGram: Daylight grid swatch on self-hosted servers, Telegram's green
+// on official Telegram (see Data::OwpengramGridDefault).
+[[nodiscard]] QColor OwpengramClassicSwatch() {
+	return style::ColorFromHex(Data::OwpengramGridDefault()
+		? "a9cdfa"
+		: "9bd494");
+}
+
+} // namespace
+
 std::vector<EmbeddedScheme> EmbeddedThemes() {
 	const auto qColor = [](auto hex) {
 		return style::ColorFromHex(hex);
@@ -352,7 +364,7 @@ std::vector<EmbeddedScheme> EmbeddedThemes() {
 	return {
 		EmbeddedScheme{
 			EmbeddedType::Default,
-			qColor("a9cdfa"), // OwpenGram: Daylight grid swatch.
+			OwpengramClassicSwatch(), // OwpenGram: the active server's default.
 			qColor("eaffdc"),
 			qColor("ffffff"),
 			qColor("eaffdc"),
@@ -673,7 +685,7 @@ Ui::ChatThemeBackground PrepareDefaultBackground(bool dark) {
 	if (!dark) {
 		const auto paper = Data::DefaultWallPaper();
 		return Ui::PrepareBackgroundImage({
-			.path = u":/gui/art/background.tgv"_q,
+			.path = Data::DefaultWallPaperPatternPath(), // OwpenGram.
 			.gzipSvg = true,
 			.colors = paper.backgroundColors(),
 			.isPattern = true,

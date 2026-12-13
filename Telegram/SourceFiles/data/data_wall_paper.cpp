@@ -693,17 +693,53 @@ WallPaper WallPaper::FromEmojiId(const QString &emojiId) {
 }
 
 WallPaper WallPaper::ConstructDefault() {
-	// OwpenGram: "01 Daylight grid" (brand/wallpapers), pattern in art/background.tgv.
-	auto result = WallPaper(
-		kDefaultBackground
-	).withPatternIntensity(45).withBackgroundColors({
-		QColor(0xa9, 0xcd, 0xfa),
-		QColor(0xcf, 0xe3, 0xff),
-		QColor(0xe8, 0xf1, 0xff),
-		QColor(0x8f, 0xba, 0xf5),
-	});
+	// OwpenGram: "01 Daylight grid" (brand/wallpapers), pattern in art/background.tgv,
+	// on self-hosted servers; Telegram's stock default on official Telegram.
+	auto result = OwpengramGridDefault()
+		? WallPaper(
+			kDefaultBackground
+		).withPatternIntensity(45).withBackgroundColors({
+			QColor(0xa9, 0xcd, 0xfa),
+			QColor(0xcf, 0xe3, 0xff),
+			QColor(0xe8, 0xf1, 0xff),
+			QColor(0x8f, 0xba, 0xf5),
+		})
+		: WallPaper(
+			kDefaultBackground
+		).withPatternIntensity(50).withBackgroundColors({
+			QColor(219, 221, 187),
+			QColor(107, 165, 135),
+			QColor(213, 216, 141),
+			QColor(136, 184, 132),
+		});
 	result._flags |= WallPaperFlag::Default | WallPaperFlag::Pattern;
 	return result;
+}
+
+namespace {
+
+bool OwpengramGridDefaultValue = true;
+
+} // namespace
+
+bool OwpengramGridDefault() {
+	return OwpengramGridDefaultValue;
+}
+
+void SetOwpengramGridDefault(bool grid) {
+	OwpengramGridDefaultValue = grid;
+}
+
+QString DefaultWallPaperPatternPath() {
+	return OwpengramGridDefault()
+		? u":/gui/art/background.tgv"_q
+		: u":/gui/art/telegram_background.tgv"_q;
+}
+
+QString DefaultWallPaperThumbnailPath() {
+	return OwpengramGridDefault()
+		? u":/gui/art/bg_thumbnail.png"_q
+		: u":/gui/art/telegram_bg_thumbnail.png"_q;
 }
 
 WallPaper ThemeWallPaper() {

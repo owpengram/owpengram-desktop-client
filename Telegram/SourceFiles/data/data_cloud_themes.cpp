@@ -9,13 +9,18 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_premium.h"
 #include "apiwrap.h"
+#include "core/application.h" // OwpenGram: applied cloud theme owner.
+#include "core/core_settings.h"
 #include "data/data_document.h"
 #include "data/data_document_media.h"
 #include "data/data_file_origin.h"
 #include "data/data_session.h"
 #include "lang/lang_keys.h"
+#include "main/main_account.h"
+#include "main/main_domain.h"
 #include "main/main_session.h"
 #include "media/view/media_view_open_common.h"
+#include "owpengram/owpengram_servers.h"
 #include "ui/boxes/confirm_box.h"
 #include "window/themes/window_theme.h"
 #include "window/themes/window_theme_editor_box.h"
@@ -62,6 +67,44 @@ constexpr auto kGiftThemesLimit = 24;
 }
 
 bool IsTestingColors/* = false*/;
+
+// OwpenGram: the applied cloud / emoji theme is app-wide, but its id belongs
+// to the server it came from. Only accounts on that server install, refresh
+// or re-resolve it; another server does not know the id (or has its own theme
+// with that emoticon). The owner is the active account's server when the
+// theme is first seen; a few recent ids are remembered ("id|scope" lines).
+constexpr auto kOwpengramThemeOwnersPref = "owpengram_cloud_theme_owners";
+constexpr auto kOwpengramThemeOwnersLimit = 8;
+
+[[nodiscard]] bool OwpengramOwnsCloudTheme(
+		not_null<Main::Session*> session,
+		uint64 id) {
+	if (!id || !Core::App().domain().started()) {
+		return true;
+	}
+	const auto scope = Owpengram::ServerScopeKeyForAccount(
+		&session->account()).toUtf8();
+	auto &settings = Core::App().settings();
+	auto lines = settings.readPref<QByteArray>(
+		kOwpengramThemeOwnersPref).split('\n');
+	const auto prefix = QByteArray::number(id) + '|';
+	for (const auto &line : lines) {
+		if (line.startsWith(prefix)) {
+			return (line.mid(prefix.size()) == scope);
+		}
+	}
+	const auto owner = Owpengram::ServerScopeKeyForAccount(
+		&Core::App().activeAccount()).toUtf8();
+	lines.removeAll(QByteArray());
+	lines.push_front(prefix + owner);
+	while (lines.size() > kOwpengramThemeOwnersLimit) {
+		lines.pop_back();
+	}
+	settings.writePref<QByteArray>(
+		kOwpengramThemeOwnersPref,
+		lines.join('\n'));
+	return (owner == scope);
+}
 
 [[nodiscard]] Window::SessionController *ChatThemeWindow(
 		not_null<Main::Session*> session) {
@@ -291,6 +334,9 @@ void CloudThemes::install() {
 		return;
 	}
 	themeId = cloudId;
+	if (!OwpengramOwnsCloudTheme(_session, cloudId)) {
+		return; // OwpenGram: another server's theme.
+	}
 	using Flag = MTPaccount_InstallTheme::Flag;
 	const auto flags = (IsNightMode() ? Flag::f_dark : Flag(0))
 		| Flag::f_format
@@ -304,7 +350,11 @@ void CloudThemes::install() {
 }
 
 void CloudThemes::reloadCurrent() {
-	if (!needReload()) {
+	if (!OwpengramOwnsCloudTheme(
+			_session,
+			Window::Theme::Background()->themeObject().cloud.id)) {
+		return; // OwpenGram: refreshed only by the server it came from.
+	} else if (!needReload()) {
 		const auto &cloud = Window::Theme::Background()->themeObject().cloud;
 		if (!cloud.emoticon.isEmpty() && !cloud.settings.empty()) {
 			refreshChatThemes();
@@ -847,6 +897,8 @@ void CloudThemes::checkAppliedChatTheme() {
 	const auto &cloud = object.cloud;
 	if (cloud.emoticon.isEmpty() || cloud.settings.empty()) {
 		return;
+	} else if (!OwpengramOwnsCloudTheme(_session, cloud.id)) {
+		return; // OwpenGram: not replaced by another server's version.
 	}
 	const auto fresh = themeForToken(cloud.emoticon);
 	if (!fresh) {

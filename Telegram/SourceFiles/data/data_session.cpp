@@ -6086,9 +6086,10 @@ void Session::setWallpapers(const QVector<MTPWallPaper> &data, uint64 hash) {
 	}
 
 	if (ranges::none_of(_wallpapers, Data::IsDefaultWallPaper)) {
+		// OwpenGram: the default of the active (this) account's server.
 		_wallpapers.push_back(Data::DefaultWallPaper());
 		_wallpapers.back().setLocalImageAsThumbnail(std::make_shared<Image>(
-			u":/gui/art/bg_thumbnail.png"_q));
+			Data::DefaultWallPaperThumbnailPath()));
 	}
 }
 

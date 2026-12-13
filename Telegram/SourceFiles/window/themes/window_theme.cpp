@@ -55,6 +55,8 @@ namespace {
 
 constexpr auto kBackgroundSizeLimit = 25 * 1024 * 1024;
 constexpr auto kNightThemeFile = ":/gui/night.tdesktop-theme"_cs;
+constexpr auto kOwpengramTelegramNightThemeFile
+	= ":/gui/night-telegram.tdesktop-theme"_cs; // OwpenGram.
 constexpr auto kDarkValueThreshold = 0.5;
 
 struct Applying {
@@ -72,7 +74,7 @@ inline bool AreTestingTheme() {
 
 [[nodiscard]] QImage ReadDefaultImage() {
 	return Ui::ReadBackgroundImage(
-		u":/gui/art/background.tgv"_q,
+		Data::DefaultWallPaperPatternPath(), // OwpenGram: the active server's.
 		QByteArray(),
 		true
 	).image;
@@ -85,7 +87,11 @@ inline bool AreTestingTheme() {
 }
 
 QByteArray readThemeContent(const QString &path) {
-	QFile file(path);
+	// OwpenGram: the embedded Tinted (night) theme carries the Night grid on
+	// self-hosted servers and Telegram's stock background on official Telegram.
+	QFile file((path == kNightThemeFile.utf16() && !Data::OwpengramGridDefault())
+		? kOwpengramTelegramNightThemeFile.utf16()
+		: path);
 	if (!file.exists()) {
 		LOG(("Theme Error: theme file not found: %1").arg(path));
 		return QByteArray();
@@ -579,6 +585,10 @@ void ChatBackground::start() {
 		}
 	}, _lifetime);
 
+	// OwpenGram: the built-in default follows the active account's server.
+	Data::SetOwpengramGridDefault(!Core::App().domain().started()
+		|| !Main::Domain::AccountIsTelegram(&Core::App().activeAccount()));
+
 	initialRead();
 
 	Core::App().domain().activeSessionValue(
@@ -587,6 +597,12 @@ void ChatBackground::start() {
 	}) | rpl::on_next([=](Main::Session *session) {
 		_session = session;
 		checkUploadWallPaper();
+		owpengramCheckServerDefault(); // OwpenGram.
+	}, _lifetime);
+
+	Core::App().domain().activeChanges(
+	) | rpl::on_next([=] {
+		owpengramCheckServerDefault(); // OwpenGram.
 	}, _lifetime);
 
 	rpl::combine(
@@ -724,6 +740,43 @@ void ChatBackground::checkUploadWallPaper() {
 			}
 		}).send();
 	});
+}
+
+// OwpenGram: when the active account's server type changes, the built-in
+// default switches between Telegram's and the OwpenGram grid. Only a default
+// background is redrawn: the default paper, or the embedded Tinted theme's own
+// background. A background the user picked stays, it is app-wide.
+void ChatBackground::owpengramCheckServerDefault() {
+	if (!Core::App().domain().started()) {
+		return;
+	}
+	const auto grid = !Main::Domain::AccountIsTelegram(
+		&Core::App().activeAccount());
+	if (grid == Data::OwpengramGridDefault()) {
+		return;
+	}
+	Data::SetOwpengramGridDefault(grid);
+	if (!started() || _editingTheme.has_value() || AreTestingTheme()) {
+		return;
+	}
+	if (Data::IsDefaultWallPaper(_paper)) {
+		const auto resetAdjustable = !nightMode()
+			&& _themeObject.pathAbsolute.isEmpty();
+		if (resetAdjustable) {
+			restoreAdjustableColors();
+		}
+		set(Data::DefaultWallPaper());
+		if (resetAdjustable) {
+			_updates.fire({ BackgroundUpdate::Type::TestingTheme, tile() });
+			_updates.fire({ BackgroundUpdate::Type::ApplyingTheme, tile() });
+		}
+	} else if (Data::IsThemeWallPaper(_paper)
+		&& nightMode()
+		&& !_themeObject.cloud.id
+		&& _themeObject.pathAbsolute == NightThemePath()) {
+		ApplyDefaultWithPath(NightThemePath());
+		KeepApplied();
+	}
 }
 
 QImage ChatBackground::postprocessBackgroundImage(QImage image) {
@@ -875,13 +928,18 @@ bool ChatBackground::adjustPaletteRequired() {
 		return Data::IsThemeWallPaper(_paper)
 			|| Data::details::IsTestingThemeWallPaper(_paper);
 	};
+	const auto usingDefaultBackground = [&] {
+		return Data::IsDefaultWallPaper(_paper)
+			|| Data::details::IsTestingDefaultWallPaper(_paper);
+	};
+
 	if (_editingTheme.has_value()) {
 		return false;
 	} else if (isNonDefaultThemeOrBackground() || nightMode()) {
 		return !usingThemeBackground();
 	}
 	// OwpenGram: the stock service colours suit Telegram's green default only.
-	return true;
+	return Data::OwpengramGridDefault() || !usingDefaultBackground();
 }
 
 std::optional<Data::CloudTheme> ChatBackground::editingTheme() const {

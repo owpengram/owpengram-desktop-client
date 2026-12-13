@@ -89,6 +89,17 @@ using namespace Builder;
 const auto kSchemesList = Window::Theme::EmbeddedThemes();
 constexpr auto kCustomColorButtonParts = 7;
 
+// OwpenGram: kSchemesList is built once, the Classic swatch follows the
+// active account's server (see Window::Theme::EmbeddedThemes).
+[[nodiscard]] Window::Theme::EmbeddedScheme OwpengramScheme(
+		const Window::Theme::EmbeddedScheme &scheme) {
+	auto result = scheme;
+	if (result.type == Window::Theme::EmbeddedType::Default) {
+		result.background = Window::Theme::EmbeddedThemes().front().background;
+	}
+	return result;
+}
+
 [[nodiscard]] bool IsSystemAccentColorSupported() {
 	return Window::Theme::SystemAccentColor().has_value();
 }
@@ -1875,7 +1886,7 @@ void SetupDefaultThemes(
 		kSchemesList
 	) | ranges::views::transform([&](const Scheme &scheme) {
 		auto check = std::make_unique<Check>(
-			ColorsFromScheme(scheme),
+			ColorsFromScheme(OwpengramScheme(scheme)),
 			false);
 		const auto weak = check.get();
 		const auto result = Ui::CreateChild<Ui::Radioenum<Type>>(
@@ -1915,9 +1926,10 @@ void SetupDefaultThemes(
 		if (i != end(checks)) {
 			if (color) {
 				const auto colorizer = ColorizerFrom(*scheme, *color);
-				i->second->setColors(ColorsFromScheme(*scheme, colorizer));
+				i->second->setColors(
+					ColorsFromScheme(OwpengramScheme(*scheme), colorizer));
 			} else {
-				i->second->setColors(ColorsFromScheme(*scheme));
+				i->second->setColors(ColorsFromScheme(OwpengramScheme(*scheme)));
 			}
 		}
 	};

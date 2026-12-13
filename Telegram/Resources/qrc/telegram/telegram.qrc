@@ -2,6 +2,8 @@
   <qresource prefix="/gui">
     <file alias="art/background.tgv">../../OwpenGram/art/background.tgv</file>
     <file alias="art/bg_thumbnail.png">../../OwpenGram/art/bg_thumbnail.png</file>
+    <file alias="art/telegram_background.tgv">../../art/background.tgv</file>
+    <file alias="art/telegram_bg_thumbnail.png">../../art/bg_thumbnail.png</file>
     <file alias="art/bg_initial.jpg">../../art/bg_initial.jpg</file>
     <file alias="art/business_logo.png">../../OwpenGram/art/business_logo.png</file>
     <file alias="art/affiliate_logo.png">../../OwpenGram/art/affiliate_logo.png</file>
@@ -27,6 +29,7 @@
     <file alias="art/premium/diamond/widths.bin">../../art/premium/diamond/widths.bin</file>
     <file alias="day-blue.tdesktop-theme">../../day-blue.tdesktop-theme</file>
     <file alias="night.tdesktop-theme">../../night.tdesktop-theme</file>
+    <file alias="night-telegram.tdesktop-theme">../../OwpenGram/night-telegram.tdesktop-theme</file>
     <file alias="night-green.tdesktop-theme">../../night-green.tdesktop-theme</file>
     <file alias="day-custom-base.tdesktop-theme">../../day-custom-base.tdesktop-theme</file>
     <file alias="night-custom-base.tdesktop-theme">../../night-custom-base.tdesktop-theme</file>
