@@ -585,7 +585,8 @@ void ChatBackground::start() {
 	) | rpl::filter([=](Main::Session *session) {
 		return session != _session;
 	}) | rpl::on_next([=](Main::Session *session) {
-		owpengramSwitchAccount(session); // OwpenGram: per-account background.
+		_session = session;
+		checkUploadWallPaper();
 	}, _lifetime);
 
 	rpl::combine(
@@ -723,33 +724,6 @@ void ChatBackground::checkUploadWallPaper() {
 			}
 		}).send();
 	});
-}
-
-// OwpenGram: each account keeps its own chat background. A pending upload of
-// the old account's custom wallpaper is dropped (it restarts when that account
-// is active again), then the new account's background is read from its storage.
-void ChatBackground::owpengramSwitchAccount(Main::Session *session) {
-	if (_session) {
-		if (const auto id = base::take(_wallPaperUploadId)) {
-			_session->uploader().cancel(id);
-		}
-		if (const auto id = base::take(_wallPaperRequestId)) {
-			_session->api().request(id).cancel();
-		}
-	}
-	_wallPaperUploadLifetime.destroy();
-	_session = session;
-	Local::SetOwpengramBackgroundAccount(
-		session ? &session->account() : nullptr);
-	const auto testing = _editingTheme.has_value()
-		|| Data::details::IsTestingThemeWallPaper(_paper)
-		|| Data::details::IsTestingDefaultWallPaper(_paper)
-		|| Data::details::IsTestingEditorWallPaper(_paper);
-	if (!session || testing) {
-		checkUploadWallPaper();
-	} else if (!Local::readBackground()) {
-		set(Data::ThemeWallPaper());
-	}
 }
 
 QImage ChatBackground::postprocessBackgroundImage(QImage image) {

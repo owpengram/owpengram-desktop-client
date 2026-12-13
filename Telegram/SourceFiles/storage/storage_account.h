@@ -45,7 +45,6 @@ namespace Storage {
 namespace details {
 struct ReadSettingsContext;
 struct FileReadDescriptor;
-struct EncryptedDescriptor; // OwpenGram: per-account chat background.
 } // namespace details
 
 struct OwpengramServerSelection {
@@ -134,14 +133,6 @@ public:
 		int port);
 	[[nodiscard]] auto readOwpengramServerFallback() const
 		-> std::optional<OwpengramServerSelection>;
-
-	// OwpenGram: per-account chat background, see Local::writeBackground.
-	void writeOwpengramBackground(
-		bool night,
-		details::EncryptedDescriptor &data);
-	[[nodiscard]] bool readOwpengramBackground(
-		bool night,
-		details::FileReadDescriptor &result) const;
 
 	void registerDraftSource(
 		not_null<History*> history,

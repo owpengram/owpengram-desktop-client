@@ -289,8 +289,6 @@ base::flat_set<QString> Account::collectGoodNames() const {
 		"maps",
 		"configs",
 		"owpengram_servers",
-		"owpengram_bg_days", // OwpenGram: per-account chat background.
-		"owpengram_bg_nights",
 	};
 	const auto push = [&](FileKey key) {
 		if (!key) {
@@ -1363,29 +1361,6 @@ std::optional<OwpengramServerSelection> Account::readOwpengramServer() const {
 		}
 	}
 	return readOwpengramServerFallback();
-}
-
-// OwpenGram: per-account chat background.
-void Account::writeOwpengramBackground(
-		bool night,
-		EncryptedDescriptor &data) {
-	if (!_localKey) {
-		return;
-	}
-	FileWriteDescriptor file(
-		night ? u"owpengram_bg_night"_q : u"owpengram_bg_day"_q,
-		_basePath);
-	file.writeEncrypted(data, _localKey);
-}
-
-bool Account::readOwpengramBackground(
-		bool night,
-		FileReadDescriptor &result) const {
-	return _localKey && ReadEncryptedFile(
-		result,
-		night ? u"owpengram_bg_night"_q : u"owpengram_bg_day"_q,
-		_basePath,
-		_localKey);
 }
 
 template <typename Callback>

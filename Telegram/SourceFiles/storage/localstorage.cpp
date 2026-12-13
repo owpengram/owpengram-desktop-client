@@ -85,10 +85,6 @@ FileKey _backgroundKeyNight = 0;
 bool _useGlobalBackgroundKeys = false;
 bool _backgroundCanWrite = true;
 
-// OwpenGram: the active account keeps its chat background in its own storage.
-constexpr auto kOwpengramBackgroundsMigrated = "owpengram_background_per_account";
-base::weak_ptr<Main::Account> _backgroundAccount;
-
 int32 _oldSettingsVersion = 0;
 bool _settingsRewriteNeeded = false;
 bool _settingsWriteAllowed = false;
@@ -651,7 +647,6 @@ void writeBackground(const Data::WallPaper &paper, const QImage &image) {
 		return;
 	}
 
-	const auto account = _backgroundAccount.get(); // OwpenGram.
 	_useGlobalBackgroundKeys = true;
 	auto &backgroundKey = Window::Theme::IsNightMode()
 		? _backgroundKeyNight
@@ -685,7 +680,7 @@ void writeBackground(const Data::WallPaper &paper, const QImage &image) {
 			}
 		}
 	}
-	if (!backgroundKey && !account) {
+	if (!backgroundKey) {
 		backgroundKey = GenerateKey(_basePath);
 		writeSettings();
 	}
@@ -699,12 +694,6 @@ void writeBackground(const Data::WallPaper &paper, const QImage &image) {
 		<< serialized
 		<< imageData;
 
-	if (account) { // OwpenGram.
-		account->local().writeOwpengramBackground(
-			Window::Theme::IsNightMode(),
-			data);
-		return;
-	}
 	FileWriteDescriptor file(backgroundKey, _basePath);
 	file.writeEncrypted(data, SettingsKey);
 }
@@ -714,13 +703,7 @@ bool readBackground() {
 	auto &backgroundKey = Window::Theme::IsNightMode()
 		? _backgroundKeyNight
 		: _backgroundKeyDay;
-	if (const auto account = _backgroundAccount.get()) { // OwpenGram.
-		if (!account->local().readOwpengramBackground(
-				Window::Theme::IsNightMode(),
-				bg)) {
-			return false;
-		}
-	} else if (!ReadEncryptedFile(bg, backgroundKey, _basePath, SettingsKey)) {
+	if (!ReadEncryptedFile(bg, backgroundKey, _basePath, SettingsKey)) {
 		if (backgroundKey) {
 			ClearKey(backgroundKey, _basePath);
 			backgroundKey = 0;
@@ -830,32 +813,6 @@ bool readBackground() {
 		return true;
 	}
 	return false;
-}
-
-// OwpenGram: accounts that existed before the per-account chat background
-// inherit the app-wide one once; accounts added later start from the default.
-void SetOwpengramBackgroundAccount(Main::Account *account) {
-	_backgroundAccount = account;
-	if (!account) {
-		return;
-	}
-	auto &settings = Core::App().settings();
-	if (settings.readPref<bool>(kOwpengramBackgroundsMigrated)) {
-		return;
-	}
-	settings.writePref<bool>(kOwpengramBackgroundsMigrated, true);
-	for (const auto night : { false, true }) {
-		const auto key = night ? _backgroundKeyNight : _backgroundKeyDay;
-		FileReadDescriptor read;
-		if (!key || !ReadEncryptedFile(read, key, _basePath, SettingsKey)) {
-			continue;
-		}
-		for (const auto &[index, existing] : Core::App().domain().accounts()) {
-			EncryptedDescriptor data;
-			data.data = read.data;
-			existing->local().writeOwpengramBackground(night, data);
-		}
-	}
 }
 
 void moveLegacyBackground(

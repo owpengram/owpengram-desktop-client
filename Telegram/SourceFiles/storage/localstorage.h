@@ -30,10 +30,6 @@ struct ReadSettingsContext;
 class EncryptionKey;
 } // namespace Storage
 
-namespace Main {
-class Account;
-} // namespace Main
-
 namespace Window {
 namespace Theme {
 struct Object;
@@ -71,9 +67,6 @@ void writeUpdateManifest(
 
 void writeBackground(const Data::WallPaper &paper, const QImage &image);
 bool readBackground();
-
-// OwpenGram: the chat background of this account, nullptr = app-wide.
-void SetOwpengramBackgroundAccount(Main::Account *account);
 void moveLegacyBackground(
 	const QString &fromBasePath,
 	const MTP::AuthKeyPtr &fromLocalKey,
