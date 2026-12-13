@@ -77,7 +77,13 @@ object_ptr<Ui::RpWidget> AntiSpamValidator::createButton() const {
 	))->toggleOn(rpl::single(
 		_channel->antiSpamMode()
 	) | rpl::then(state->toggled.events()));
-	container->show(anim::type::instant);
+	// OwpenGram: a server with no anti-spam engine sends
+	// telegram_antispam_group_size_min >= 1e9 -- keep the switch hidden.
+	if (EnableAntiSpamMinMembers(channel) >= 1000000000) {
+		container->hide(anim::type::instant);
+	} else {
+		container->show(anim::type::instant);
+	}
 	Ui::AddSkip(container->entity());
 	Ui::AddDividerText(
 		container->entity(),
