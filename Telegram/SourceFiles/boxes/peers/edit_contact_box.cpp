@@ -426,7 +426,9 @@ void Controller::initNameFields(
 }
 
 void Controller::setupWarning() {
-	if (_user->isContact() || !_phone.isEmpty()) {
+	if (_user->isContact()
+		|| !_phone.isEmpty()
+		|| Info::Profile::OwnPhoneIsEmailSignupStandIn(&_user->session())) {
 		return;
 	}
 	_box->addRow(
@@ -783,7 +785,8 @@ void Controller::setupDeleteContactButton() {
 void Controller::setupSharePhoneNumber() {
 	const auto settings = _user->barSettings();
 	if (!settings
-		|| !((*settings) & PeerBarSetting::NeedContactsException)) {
+		|| !((*settings) & PeerBarSetting::NeedContactsException)
+		|| Info::Profile::OwnPhoneIsEmailSignupStandIn(&_user->session())) {
 		return;
 	}
 	_sharePhone = _box->addRow(

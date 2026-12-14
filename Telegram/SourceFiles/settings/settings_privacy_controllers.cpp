@@ -462,12 +462,16 @@ std::unique_ptr<PeerListRow> BlockedBoxController::createRow(
 		const auto user = peer->asUser();
 		if (!user) {
 			return tr::lng_group_status(tr::now);
-		} else if (!user->phone().isEmpty()) {
+		} else if (!user->phone().isEmpty()
+			&& !Info::Profile::IsEmailSignupStandInPhone(user)) {
 			return Ui::FormatPhone(user->phone());
 		} else if (!user->username().isEmpty()) {
 			return '@' + user->username();
 		} else if (user->isBot()) {
 			return tr::lng_status_bot(tr::now);
+		} else if (Info::Profile::OwnPhoneIsEmailSignupStandIn(
+				&user->session())) {
+			return QString();
 		}
 		return tr::lng_blocked_list_unknown_phone(tr::now);
 	}();
@@ -509,6 +513,9 @@ auto PhoneNumberPrivacyController::warning() const
 				tr::lng_edit_privacy_phone_number_warning(),
 				tr::lng_username_link()
 			) | rpl::map([=](const QString &warning, const QString &added) {
+				if (Info::Profile::IsEmailSignupStandInPhone(self)) {
+					return TextWithEntities{ warning };
+				}
 				auto base = TextWithEntities{
 					warning + "\n\n" + added + "\n",
 				};

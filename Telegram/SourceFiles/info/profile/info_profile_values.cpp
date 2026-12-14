@@ -142,24 +142,48 @@ QString OwnAccountEmail(not_null<UserData*> user) {
 
 // OwpenGram: on an email-signup server other people's display numbers are
 // such stand-ins too, meaningless to anyone, so they are not shown at all.
-bool IsEmailSignupStandInPhone(not_null<UserData*> user) {
+bool IsEmailSignupStandInPhone(
+		not_null<Main::Session*> session,
+		const QString &phone) {
 	using Strings = std::vector<QString>;
-	const auto &config = user->session().appConfig();
+	const auto &config = session->appConfig();
 	if (!config.get<bool>(u"email_signup_enabled"_q, false)) {
 		return false;
 	}
 	const auto prefixes = config.get<Strings>(
 		u"email_signup_phone_prefixes"_q,
 		Strings{ u"888"_q });
-	const auto phone = user->phone();
+	auto digits = QString();
+	for (const auto &ch : phone) {
+		if (ch.isDigit()) {
+			digits += ch;
+		}
+	}
 	return ranges::any_of(prefixes, [&](const QString &prefix) {
-		return !prefix.isEmpty() && phone.startsWith(prefix);
+		return !prefix.isEmpty() && digits.startsWith(prefix);
 	});
+}
+
+bool IsEmailSignupStandInPhone(not_null<UserData*> user) {
+	return IsEmailSignupStandInPhone(&user->session(), user->phone());
 }
 
 // OwpenGram: such an account has no real number, so nothing offers to change it.
 bool OwnEmailIdentity(not_null<UserData*> user) {
 	return !OwnAccountEmail(user).isEmpty() && IsEmailSignupStandInPhone(user);
+}
+
+bool OwnPhoneIsEmailSignupStandIn(not_null<Main::Session*> session) {
+	return IsEmailSignupStandInPhone(session->user());
+}
+
+QString NameWithoutStandInPhone(not_null<UserData*> user) {
+	if (!user->name().isEmpty()) {
+		return user->name();
+	} else if (const auto username = user->username(); !username.isEmpty()) {
+		return '@' + username;
+	}
+	return tr::lng_owpengram_unknown_user(tr::now);
 }
 
 QString PhoneText(not_null<UserData*> user) {

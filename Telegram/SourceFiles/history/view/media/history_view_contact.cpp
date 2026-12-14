@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_reply.h"
 #include "history/history.h"
 #include "history/history_item_components.h"
+#include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "ui/chat/chat_style.h"
@@ -71,7 +72,8 @@ ClickHandlerPtr SendMessageClickHandler(not_null<PeerData*> peer) {
 		}
 	});
 	if (const auto user = peer->asUser()) {
-		clickHandlerPtr->setDragText(user->phone().isEmpty()
+		clickHandlerPtr->setDragText((user->phone().isEmpty()
+				|| Info::Profile::IsEmailSignupStandInPhone(user))
 			? peer->name()
 			: Ui::FormatPhone(user->phone()));
 	}
@@ -263,7 +265,12 @@ Contact::Contact(
 , _st(st::historyPagePreview)
 , _pixh(st::contactsPhotoSize)
 , _userId(data.userId) {
-	const auto items = Data::SharedContact::ParseVcard(data.vcard);
+	const auto session = &history()->session();
+	auto items = Data::SharedContact::ParseVcard(data.vcard);
+	items.erase(ranges::remove_if(items, [&](const auto &item) {
+		return IsPhone(item.type)
+			&& Info::Profile::IsEmailSignupStandInPhone(session, item.value);
+	}), end(items));
 	_vcardBoxFactory = VcardBoxFactory(items);
 	history()->owner().registerContactView(data.userId, parent);
 
@@ -282,7 +289,9 @@ Contact::Contact(
 			}
 		}
 		const auto &key = digits.isEmpty() ? number : digits;
-		if (!number.isEmpty() && seen.emplace(key).second) {
+		if (!number.isEmpty()
+			&& !Info::Profile::IsEmailSignupStandInPhone(session, digits)
+			&& seen.emplace(key).second) {
 			_phoneLines.emplace_back().setText(
 				st::webPageDescriptionStyle,
 				Ui::FormatPhone(number),

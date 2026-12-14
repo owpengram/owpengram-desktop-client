@@ -30,6 +30,10 @@ namespace Storage {
 enum class SharedMediaType : signed char;
 } // namespace Storage
 
+namespace Main {
+class Session;
+} // namespace Main
+
 namespace Info::Profile {
 
 inline auto ToSingleLine() {
@@ -49,8 +53,14 @@ rpl::producer<not_null<PeerData*>> MigratedOrMeValue(
 [[nodiscard]] rpl::producer<int32> ColorIdValue(
 	not_null<Data::ForumTopic*> topic);
 [[nodiscard]] QString OwnAccountEmail(not_null<UserData*> user);
+[[nodiscard]] bool IsEmailSignupStandInPhone(
+	not_null<Main::Session*> session,
+	const QString &phone);
 [[nodiscard]] bool IsEmailSignupStandInPhone(not_null<UserData*> user);
 [[nodiscard]] bool OwnEmailIdentity(not_null<UserData*> user);
+[[nodiscard]] bool OwnPhoneIsEmailSignupStandIn(
+	not_null<Main::Session*> session);
+[[nodiscard]] QString NameWithoutStandInPhone(not_null<UserData*> user);
 [[nodiscard]] QString PhoneText(not_null<UserData*> user);
 [[nodiscard]] rpl::producer<QString> PhoneLabelValue(
 	not_null<UserData*> user,
