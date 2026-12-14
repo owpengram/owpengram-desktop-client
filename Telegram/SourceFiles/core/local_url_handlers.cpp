@@ -2129,6 +2129,14 @@ QString SameServerLink(
 			+ QRegularExpression::escape(host)
 			+ u"/.+$"_q;
 		if (regex_match(pattern, url, options)) {
+			// The server's own web pages (terms, crypto checkout, built-in
+			// mini apps) are not usernames: leave them to the browser.
+			const auto pages = u"^(https?://)?(www\\.)?"_q
+				+ QRegularExpression::escape(host)
+				+ u"/(tos|pay|miniapps)([/?#].*)?$"_q;
+			if (regex_match(pages, url, options)) {
+				return QString();
+			}
 			return host;
 		}
 	}
