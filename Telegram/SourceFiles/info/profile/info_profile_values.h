@@ -53,6 +53,9 @@ rpl::producer<not_null<PeerData*>> MigratedOrMeValue(
 [[nodiscard]] rpl::producer<int32> ColorIdValue(
 	not_null<Data::ForumTopic*> topic);
 [[nodiscard]] QString OwnAccountEmail(not_null<UserData*> user);
+[[nodiscard]] QString IdentityKind(not_null<Main::Session*> session);
+[[nodiscard]] bool IsEmailIdentityServer(not_null<Main::Session*> session);
+[[nodiscard]] QString OwnIdentityEmail(not_null<Main::Session*> session);
 [[nodiscard]] bool IsEmailSignupStandInPhone(
 	not_null<Main::Session*> session,
 	const QString &phone);

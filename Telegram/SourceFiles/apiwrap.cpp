@@ -90,6 +90,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
+#include "info/profile/info_profile_values.h"
 #include "inline_bots/inline_bot_result.h"
 #include "iv/editor/iv_editor_session.h"
 #include "iv/iv_rich_message_serializer.h"
@@ -4407,7 +4408,9 @@ void ApiWrap::shareContact(
 		const TextWithTags &caption) {
 	const auto userId = peerToUser(user->id);
 	const auto phone = _session->data().findContactPhone(user);
-	if (phone.isEmpty()) {
+	if (phone.isEmpty()
+		|| (!user->isSelf()
+			&& Info::Profile::IsEmailIdentityServer(_session))) {
 		if (done) {
 			done(false);
 		}

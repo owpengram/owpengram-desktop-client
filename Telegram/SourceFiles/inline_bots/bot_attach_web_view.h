@@ -320,6 +320,7 @@ private:
 	void botRequestEmojiStatusAccess(
 		Fn<void(bool allowed)> callback) override;
 	void botSharePhone(Fn<void(bool shared)> callback) override;
+	QString botSharePhoneText() override;
 	void botInvokeCustomMethod(
 		Ui::BotWebView::CustomMethodRequest request) override;
 	void botSendPreparedMessage(

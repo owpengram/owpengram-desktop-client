@@ -3168,10 +3168,15 @@ void Panel::requestPhone() {
 		return;
 	}
 	const auto integration = &Ui::Integration::Instance();
+	const auto custom = _delegate->botSharePhoneText();
 	showPopup({
 		.parent = webviewWindowForPopup(),
-		.title = integration->phraseBotSharePhoneTitle(),
-		.text = integration->phraseBotSharePhone(),
+		.title = (custom.isEmpty()
+			? integration->phraseBotSharePhoneTitle()
+			: QString()),
+		.text = (custom.isEmpty()
+			? integration->phraseBotSharePhone()
+			: custom),
 		.buttons = {
 			{
 				.id = "share",

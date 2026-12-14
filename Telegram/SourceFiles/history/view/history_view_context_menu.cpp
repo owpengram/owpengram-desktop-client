@@ -71,6 +71,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_text.h"
 #include "info/statistics/info_statistics_widget.h"
 #include "info/info_memento.h"
+#include "info/profile/info_profile_values.h"
 #include "iv/editor/iv_editor_session.h"
 #include "iv/iv_rich_message_html_export.h"
 #include "lang/lang_keys.h"
@@ -1950,10 +1951,13 @@ void FillContextMenuItems(
 		const auto media = view->media();
 		const auto mediaHasTextForCopy = media && media->hasTextForCopy();
 		const auto itemMedia = view->data()->media();
+		const auto emailServer = Info::Profile::IsEmailIdentityServer(
+			&view->history()->session());
 		if (const auto contact = itemMedia
 			? itemMedia->sharedContact()
 			: nullptr) {
-			if (view->data()->allowsForward()
+			if (!emailServer
+				&& view->data()->allowsForward()
 				&& !list->hasCopyRestriction(view->data())
 				&& !contact->vcard.isEmpty()) {
 				const auto share = [=] {
@@ -1975,9 +1979,11 @@ void FillContextMenuItems(
 					share);
 			}
 			const auto phone = contact->phoneNumber;
-			result->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
-				QGuiApplication::clipboard()->setText(phone);
-			}, &st::menuIconCopy);
+			if (!emailServer && !phone.isEmpty()) {
+				result->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
+					QGuiApplication::clipboard()->setText(phone);
+				}, &st::menuIconCopy);
+			}
 		} else if (itemMedia && itemMedia->gift()) {
 			AddGiftMessageAction(result, view->data(), list->controller());
 		}

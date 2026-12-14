@@ -557,9 +557,14 @@ void RequestUrl(
 			const auto domainWrapped = isApp
 				? tr::bold(domain)
 				: tr::link(domain);
+			const auto noEmail = requestPhone
+				&& !sharePhone
+				&& Info::Profile::IsEmailIdentityServer(resolveSession());
 			show->showToast(Ui::Toast::Config{
 				.title = tr::lng_url_auth_phone_toast_good_title(tr::now),
-				.text = ((requestPhone && !sharePhone)
+				.text = (noEmail
+					? tr::lng_owpengram_url_auth_toast_good_no_email
+					: (requestPhone && !sharePhone)
 					? tr::lng_url_auth_phone_toast_good_no_phone
 					: tr::lng_url_auth_phone_toast_good)(
 						tr::now,
@@ -722,7 +727,11 @@ void RequestUrl(
 				}
 				const auto send = crl::guard(box.get(), sendRequest);
 				box->uiShow()->show(Box([=](not_null<Ui::GenericBox*> box) {
-					box->setTitle(tr::lng_url_auth_phone_sure_title());
+					const auto email = Info::Profile::OwnIdentityEmail(
+						resolveSession());
+					box->setTitle(email.isEmpty()
+						? tr::lng_url_auth_phone_sure_title()
+						: tr::lng_owpengram_url_auth_share_email());
 					const auto confirm = [=](bool confirmed) {
 						return [=](Fn<void()> close) {
 							auto copy = result;
@@ -736,18 +745,26 @@ void RequestUrl(
 						return v.left(1).toUpper() + v.mid(1).toLower();
 					};
 					using namespace Info::Profile;
+					const auto domainText = [=] {
+						return rpl::single(
+							tr::bold(isApp ? domain : capitalized(domain)));
+					};
 					Ui::ConfirmBox(
 						box,
 						Ui::ConfirmBoxArgs{
-							.text = tr::lng_url_auth_phone_sure_text(
-								lt_domain,
-								rpl::single(
-									tr::bold(isApp
-										? domain
-										: capitalized(domain))),
-								lt_phone,
-								PhoneValue(currentSession->user()),
-								tr::rich),
+							.text = (email.isEmpty()
+								? tr::lng_url_auth_phone_sure_text(
+									lt_domain,
+									domainText(),
+									lt_phone,
+									PhoneValue(currentSession->user()),
+									tr::rich)
+								: tr::lng_owpengram_url_auth_email_sure_text(
+									lt_domain,
+									domainText(),
+									lt_email,
+									rpl::single(tr::marked(email)),
+									tr::rich)),
 							.confirmed = confirm(true),
 							.cancelled = confirm(false),
 							.confirmText = tr::lng_allow_bot(),

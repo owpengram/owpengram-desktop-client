@@ -140,6 +140,27 @@ QString OwnAccountEmail(not_null<UserData*> user) {
 		: QString();
 }
 
+QString IdentityKind(not_null<Main::Session*> session) {
+	const auto &config = session->appConfig();
+	const auto kind = config.get<QString>(u"owpengram_identity"_q, QString());
+	if (!kind.isEmpty()) {
+		return kind;
+	}
+	return config.get<bool>(u"email_signup_enabled"_q, false)
+		? u"email"_q
+		: u"phone"_q;
+}
+
+bool IsEmailIdentityServer(not_null<Main::Session*> session) {
+	return (IdentityKind(session) == u"email"_q);
+}
+
+QString OwnIdentityEmail(not_null<Main::Session*> session) {
+	return IsEmailIdentityServer(session)
+		? OwnAccountEmail(session->user())
+		: QString();
+}
+
 // OwpenGram: on an email-signup server other people's display numbers are
 // such stand-ins too, meaningless to anyone, so they are not shown at all.
 bool IsEmailSignupStandInPhone(
@@ -147,7 +168,7 @@ bool IsEmailSignupStandInPhone(
 		const QString &phone) {
 	using Strings = std::vector<QString>;
 	const auto &config = session->appConfig();
-	if (!config.get<bool>(u"email_signup_enabled"_q, false)) {
+	if (!IsEmailIdentityServer(session)) {
 		return false;
 	}
 	const auto prefixes = config.get<Strings>(

@@ -9573,6 +9573,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_owpengram_server_delete" = "Delete";
 "lng_owpengram_server_delete_confirm" = "Remove server \"{name}\" from the list?";
 "lng_owpengram_unknown_user" = "Unknown user";
+"lng_owpengram_contact_email_not_found" = "No account with this email, or they don't allow being found by email.";
+"lng_owpengram_share_email_with" = "Share your email {email} with {name}?";
+"lng_owpengram_privacy_find_by_email" = "Who can find me by email";
+"lng_owpengram_url_auth_share_email" = "Share my email";
+"lng_owpengram_url_auth_email_sure_text" = "{domain} wants to access your email **{email}**.\n\nAllow access?";
+"lng_owpengram_url_auth_toast_good_no_email" = "You're now logged in to {domain}, but you didn't grant access to your email.";
 "lng_owpengram_server_delete_confirm_with_accounts#one" = "Remove server \"{name}\" from the list? This will log out {count} account signed in to it.";
 "lng_owpengram_server_delete_confirm_with_accounts#other" = "Remove server \"{name}\" from the list? This will log out {count} accounts signed in to it.";
 "lng_owpengram_server_checking" = "Checking…";

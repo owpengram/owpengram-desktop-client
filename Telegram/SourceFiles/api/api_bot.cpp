@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item.h"
 #include "history/history_item_components.h"
+#include "info/profile/info_profile_values.h"
 #include "inline_bots/bot_attach_web_view.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
@@ -388,8 +389,18 @@ void ActivateBotButton(ClickHandlerContext context, BotButtonLookup lookup) {
 		const auto itemId = item->fullId();
 		const auto topicRootId = item->topicRootId();
 		const auto history = item->history();
+		const auto email = Info::Profile::OwnIdentityEmail(
+			&history->session());
 		controller->show(Ui::MakeConfirmBox({
-			.text = tr::lng_bot_share_phone(),
+			.text = (email.isEmpty()
+				? tr::lng_bot_share_phone(tr::now, tr::marked)
+				: tr::lng_owpengram_share_email_with(
+					tr::now,
+					lt_email,
+					tr::bold(email),
+					lt_name,
+					tr::bold(item->from()->name()),
+					tr::marked)),
 			.confirmed = [=] {
 				controller->showPeerHistory(
 					history,

@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_contact.h"
 
 #include "boxes/add_contact_box.h"
+#include "boxes/peers/edit_contact_box.h"
 #include "core/click_handler_types.h" // ClickHandlerContext
 #include "data/data_media_types.h"
 #include "data/data_session.h"
@@ -98,6 +99,16 @@ ClickHandlerPtr AddContactClickHandler(not_null<HistoryItem*> item) {
 				return;
 			}
 			if (const auto contact = sharedContact()) {
+				if (Info::Profile::IsEmailIdentityServer(session)) {
+					const auto user = contact->userId
+						? session->data().userLoaded(contact->userId)
+						: nullptr;
+					if (user) {
+						controller->show(
+							Box(EditContactBox, controller, user));
+					}
+					return;
+				}
 				controller->show(Box<AddContactBox>(
 					session,
 					contact->firstName,
@@ -107,7 +118,11 @@ ClickHandlerPtr AddContactClickHandler(not_null<HistoryItem*> item) {
 		}
 	});
 	if (const auto contact = sharedContact()) {
-		clickHandlerPtr->setDragText(Ui::FormatPhone(contact->phoneNumber));
+		clickHandlerPtr->setDragText(
+			(contact->phoneNumber.isEmpty()
+				|| Info::Profile::IsEmailIdentityServer(session))
+			? langFullName(contact->firstName, contact->lastName)
+			: Ui::FormatPhone(contact->phoneNumber));
 	}
 	return clickHandlerPtr;
 }
@@ -233,6 +248,7 @@ void AddShareButton(
 			? controller->session().data().message(id)
 			: nullptr;
 		if (!item
+			|| Info::Profile::IsEmailIdentityServer(&controller->session())
 			|| !item->allowsForward()
 			|| CopyRestrictionTypeFor(item->history()->peer, item)
 				!= CopyRestrictionType::None) {
@@ -304,6 +320,20 @@ Contact::Contact(
 		}
 	}
 	addPhone(data.phoneNumber);
+	if (Info::Profile::IsEmailIdentityServer(session)) {
+		using Type = Data::SharedContact::VcardItemType;
+		for (const auto &item : items) {
+			const auto email = item.value.trimmed();
+			if (item.type == Type::Email
+				&& !email.isEmpty()
+				&& seen.emplace(email.toLower()).second) {
+				_phoneLines.emplace_back().setText(
+					st::webPageDescriptionStyle,
+					email,
+					Ui::WebpageTextTitleOptions());
+			}
+		}
+	}
 }
 
 Contact::~Contact() {

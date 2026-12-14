@@ -92,6 +92,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_widget.h"
 #include "info/statistics/info_statistics_widget.h"
 #include "info/info_memento.h"
+#include "info/profile/info_profile_values.h"
 #include "iv/editor/iv_editor_session.h"
 #include "iv/iv_rich_message_html_export.h"
 #include "lang/lang_keys.h"
@@ -3729,9 +3730,13 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 							canViewMessageStats(item));
 					} else if (const auto contact = media->sharedContact()) {
 						const auto phone = contact->phoneNumber;
-						_menu->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
-							QGuiApplication::clipboard()->setText(phone);
-						}, &st::menuIconCopy);
+						if (!phone.isEmpty()
+							&& !Info::Profile::IsEmailIdentityServer(
+								&session())) {
+							_menu->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
+								QGuiApplication::clipboard()->setText(phone);
+							}, &st::menuIconCopy);
+						}
 					} else if (media->gift()) {
 						HistoryView::AddGiftMessageAction(
 							_menu,

@@ -84,10 +84,12 @@ private:
 	void updateButtons();
 
 	const not_null<Main::Session*> _session;
+	const bool _emailMode = false;
 
 	object_ptr<Ui::InputField> _first;
 	object_ptr<Ui::InputField> _last;
 	object_ptr<Ui::PhoneInput> _phone;
+	object_ptr<Ui::InputField> _email = { nullptr };
 
 	bool _retrying = false;
 	bool _invertOrder = false;

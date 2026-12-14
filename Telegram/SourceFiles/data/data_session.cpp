@@ -80,6 +80,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_page.h"
 #include "lang/lang_keys.h" // tr::lng_deleted(tr::now) in user name
 #include "main/main_app_config.h"
+#include "info/profile/info_profile_values.h"
 #include "main/main_domain.h" // OwpenGram: AccountIsTelegram.
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
@@ -5550,6 +5551,10 @@ HistoryItem *Session::findWebPageItem(not_null<WebPageData*> page) const {
 }
 
 QString Session::findContactPhone(not_null<UserData*> contact) const {
+	if (!contact->isSelf()
+		&& ::Info::Profile::IsEmailIdentityServer(&session())) {
+		return QString();
+	}
 	const auto result = contact->phone();
 	return result.isEmpty()
 		? findContactPhone(peerToUser(contact->id))
@@ -5557,6 +5562,9 @@ QString Session::findContactPhone(not_null<UserData*> contact) const {
 }
 
 QString Session::findContactPhone(UserId contactId) const {
+	if (::Info::Profile::IsEmailIdentityServer(&session())) {
+		return QString();
+	}
 	const auto i = _contactItems.find(contactId);
 	if (i != _contactItems.end()) {
 		if (const auto media = (*begin(i->second))->media()) {

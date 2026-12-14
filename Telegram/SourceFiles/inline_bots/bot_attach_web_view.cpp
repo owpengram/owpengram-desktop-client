@@ -1959,6 +1959,18 @@ void WebViewInstance::botSharePhone(Fn<void(bool shared)> callback) {
 		std::move(callback));
 }
 
+QString WebViewInstance::botSharePhoneText() {
+	const auto email = Info::Profile::OwnIdentityEmail(_session);
+	return email.isEmpty()
+		? QString()
+		: tr::lng_owpengram_share_email_with(
+			tr::now,
+			lt_email,
+			email,
+			lt_name,
+			_bot->name());
+}
+
 void WebViewInstance::botInvokeCustomMethod(
 		Ui::BotWebView::CustomMethodRequest request) {
 	const auto callback = request.callback;

@@ -36,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item.h"
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
+#include "info/profile/info_profile_values.h"
 #include "main/main_session.h"
 #include "storage/localstorage.h"
 #include "storage/storage_account.h"
@@ -177,6 +178,9 @@ UserData::UserData(not_null<Data::Session*> owner, PeerId id)
 UserData::~UserData() = default;
 
 bool UserData::canShareThisContact() const {
+	if (Info::Profile::IsEmailIdentityServer(&session())) {
+		return false;
+	}
 	return canShareThisContactFast()
 		|| !owner().findContactPhone(peerToUser(id)).isEmpty();
 }
