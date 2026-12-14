@@ -11,10 +11,9 @@ experience. Use the official network, your own private server, or any community
 node — each account independent, all in one app. Private by design, comfortable
 to use, and free from lock-in.
 
-> 🪟🐧 **Available now for Windows and Linux** — grab a build from the
+> 🪟🍎🐧 **Available now for Windows, macOS and Linux** — grab a build from the
 > [Releases](https://github.com/owpengram/owpengram-desktop-client/releases)
-> tab. The web client is live at [web.owpengram.org](https://web.owpengram.org);
-> macOS is planned.
+> tab. The web client is live at [web.owpengram.org](https://web.owpengram.org).
 
 > 🔗 Built on **MTProto API layer 237**, on top of Telegram Desktop `v7.5.2`.
 
@@ -32,6 +31,7 @@ Builds live in the
 | Platform | File | What it is |
 |---|---|---|
 | 🪟 Windows | `OwpenGram.exe` | **The client itself, no installer** — put it in a folder of its own and run it. Windows 10/11 x64, built against Qt 6 like the official Windows client. |
+| 🍎 macOS | `OwpenGram-macos.dmg` | Open the disk image and drag OwpenGram to Applications. Apple Silicon and Intel. The build is not notarized yet, so the first time you open it, right-click the app and choose **Open**. |
 | 🐧 Ubuntu / Debian | `OwpenGram.deb` | A real distro package for **Ubuntu 18.04+ / Debian 10+** — installs to `/usr/bin`, adds the app-menu entry with proper icons, the `tg://` and `owpg://` link handlers, and a D-Bus activation service. Install with `sudo apt install ./OwpenGram.deb`. |
 | 🐧 Any modern distro | `OwpenGram` | **Not an installer — the client binary itself.** `chmod +x OwpenGram && ./OwpenGram` and you're in. Qt, WebRTC and the X11/EGL client libraries are bundled and lazy-loaded, so it needs nothing but a current glibc. |
 | 🐧 Fedora, Arch, others | `OwpenGram-linux-x64.tar.gz` | The same binary plus [`install-linux.sh`](install-linux.sh), its icons and desktop files: unpack and run `./install-linux.sh ./OwpenGram` for the app-menu entry and link handlers under `~/.local`, no root needed. |
