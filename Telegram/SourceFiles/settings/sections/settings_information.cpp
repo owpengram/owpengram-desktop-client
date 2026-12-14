@@ -607,7 +607,14 @@ void SetupRows(
 		targets->name = nameButton;
 	}
 
+	const auto emailIdentity = Info::Profile::OwnEmailIdentity(self);
 	const auto showChangePhone = [=] {
+		if (emailIdentity) {
+			Info::Profile::CopyPhoneToClipboard(
+				Info::Profile::PhoneValue(self));
+			controller->showToast(tr::lng_text_copied(tr::now));
+			return;
+		}
 		controller->show(
 			Ui::MakeInformBox(tr::lng_change_phone_error()));
 		controller->window().activate();
@@ -620,7 +627,7 @@ void SetupRows(
 			Info::Profile::PhoneValue(self)),
 		Info::Profile::CopyPhoneText(self),
 		showChangePhone,
-		{ &st::menuIconPhone },
+		{ emailIdentity ? &st::menuIconRecoveryEmail : &st::menuIconPhone },
 		true,
 		[=](not_null<Ui::PopupMenu*> menu) {
 			Info::Profile::AddPhoneSpoilerMenu(menu, self);
@@ -1198,6 +1205,8 @@ void AccountsList::rebuild() {
 }
 
 void BuildInformationSection(SectionBuilder &builder) {
+	const auto emailIdentity = Info::Profile::OwnEmailIdentity(
+		builder.session()->user());
 	builder.add(nullptr, [] {
 		return SearchEntry{
 			.id = u"edit/bio"_q,
@@ -1212,12 +1221,18 @@ void BuildInformationSection(SectionBuilder &builder) {
 			.keywords = { u"name"_q, u"first"_q, u"last"_q },
 		};
 	});
-	builder.add(nullptr, [] {
-		return SearchEntry{
-			.id = u"edit/phone"_q,
-			.title = tr::lng_settings_phone_label(tr::now),
-			.keywords = { u"phone"_q, u"number"_q, u"mobile"_q },
-		};
+	builder.add(nullptr, [=] {
+		return emailIdentity
+			? SearchEntry{
+				.id = u"edit/phone"_q,
+				.title = tr::lng_contact_details_email(tr::now),
+				.keywords = { u"email"_q, u"mail"_q },
+			}
+			: SearchEntry{
+				.id = u"edit/phone"_q,
+				.title = tr::lng_settings_phone_label(tr::now),
+				.keywords = { u"phone"_q, u"number"_q, u"mobile"_q },
+			};
 	});
 	builder.add(nullptr, [] {
 		return SearchEntry{

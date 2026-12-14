@@ -890,7 +890,8 @@ void SetupValidatePhoneNumberSuggestion(
 		not_null<Ui::VerticalLayout*> container,
 		Fn<void(Type)> showOther) {
 	if (!controller->session().promoSuggestions().current(
-			kSugValidatePhone.utf8())) {
+			kSugValidatePhone.utf8())
+		|| Info::Profile::OwnEmailIdentity(controller->session().user())) {
 		return;
 	}
 	const auto mainWrap = container->add(
@@ -1008,8 +1009,10 @@ void SetupValidatePasswordSuggestion(
 		Fn<void(Type)> showOther) {
 	if (!controller->session().promoSuggestions().current(
 			Data::PromoSuggestions::SugValidatePassword())
-		|| controller->session().promoSuggestions().current(
-			kSugValidatePhone.utf8())) {
+		|| (controller->session().promoSuggestions().current(
+				kSugValidatePhone.utf8())
+			&& !Info::Profile::OwnEmailIdentity(
+				controller->session().user()))) {
 		return;
 	}
 	const auto mainWrap = container->add(

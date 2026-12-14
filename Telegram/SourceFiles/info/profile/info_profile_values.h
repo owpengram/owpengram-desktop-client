@@ -50,6 +50,7 @@ rpl::producer<not_null<PeerData*>> MigratedOrMeValue(
 	not_null<Data::ForumTopic*> topic);
 [[nodiscard]] QString OwnAccountEmail(not_null<UserData*> user);
 [[nodiscard]] bool IsEmailSignupStandInPhone(not_null<UserData*> user);
+[[nodiscard]] bool OwnEmailIdentity(not_null<UserData*> user);
 [[nodiscard]] QString PhoneText(not_null<UserData*> user);
 [[nodiscard]] rpl::producer<QString> PhoneLabelValue(
 	not_null<UserData*> user,

@@ -157,6 +157,11 @@ bool IsEmailSignupStandInPhone(not_null<UserData*> user) {
 	});
 }
 
+// OwpenGram: such an account has no real number, so nothing offers to change it.
+bool OwnEmailIdentity(not_null<UserData*> user) {
+	return !OwnAccountEmail(user).isEmpty() && IsEmailSignupStandInPhone(user);
+}
+
 QString PhoneText(not_null<UserData*> user) {
 	if (const auto email = OwnAccountEmail(user); !email.isEmpty()) {
 		return email;
