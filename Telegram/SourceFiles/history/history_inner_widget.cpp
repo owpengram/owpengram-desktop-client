@@ -3732,7 +3732,7 @@ void HistoryInner::showContextMenu(QContextMenuEvent *e, bool showFromTouch) {
 						const auto phone = contact->phoneNumber;
 						if (!phone.isEmpty()
 							&& !Info::Profile::IsEmailIdentityServer(
-								&session())) {
+								session)) {
 							_menu->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
 								QGuiApplication::clipboard()->setText(phone);
 							}, &st::menuIconCopy);
