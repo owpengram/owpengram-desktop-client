@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/branding.h"
 #include "core/core_settings.h"
+#include "core/email_signup_phone.h"
 #include "core/mime_type.h" // Core::IsMimeSticker
 #include "data/business/data_business_chatbots.h"
 #include "data/business/data_business_info.h"
@@ -938,9 +939,10 @@ not_null<UserData*> Session::processUser(const MTPUser &data) {
 
 			// see also Serialize::readPeer
 
+			const auto email = Core::EmailFromEncodedPhone(phone);
 			const auto pname = (showPhoneChanged || phoneChanged || nameChanged)
 				? ((showPhone && !phone.isEmpty())
-					? Ui::FormatPhone(phone)
+					? (email.isEmpty() ? Ui::FormatPhone(phone) : email)
 					: QString())
 				: result->nameOrPhone;
 

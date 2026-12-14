@@ -29,4 +29,11 @@ namespace Core {
 // True if phone carries the synthetic "888" prefix (without decoding it).
 [[nodiscard]] bool IsEmailSignupPhone(const QString &phone);
 
+// OwpenGram: on email servers a peer's email reaches the client as
+// user.phone = EncodeEmailSignupPhone(email). Returns the address if phone
+// is such an encoded email (the "888" prefix, at least one letter, decodes
+// to an address with exactly one '@'), or an empty string otherwise. A
+// digits-only "888..." value is a stand-in, not an email, and yields "".
+[[nodiscard]] QString EmailFromEncodedPhone(const QString &phone);
+
 } // namespace Core

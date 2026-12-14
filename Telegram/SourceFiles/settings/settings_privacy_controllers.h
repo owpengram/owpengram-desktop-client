@@ -84,6 +84,7 @@ public:
 
 private:
 	const not_null<Window::SessionController*> _controller;
+	const bool _email = false; // OwpenGram: an email server, "Email" privacy.
 	rpl::variable<Option> _phoneNumberOption = { Option::Contacts };
 	rpl::variable<Option> _addedByPhone = { Option::Everyone };
 	Fn<void()> _saveAdditional;

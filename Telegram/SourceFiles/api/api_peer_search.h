@@ -61,6 +61,7 @@ private:
 
 	void finish(PeerSearchResult result);
 	void finishPeers(mtpRequestId requestId, PeerSearchResult result);
+	bool resolveEmail(mtpRequestId searchRequestId);
     void finishSponsored(mtpRequestId requestId, PeerSearchResult result);
 
     const not_null<Main::Session*> _session;

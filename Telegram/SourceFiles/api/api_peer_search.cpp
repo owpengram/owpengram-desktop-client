@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "data/data_session.h"
 #include "dialogs/ui/chat_search_in.h" // IsHashOrCashtagSearchQuery
+#include "info/profile/info_profile_values.h" // EmailSearchQueryPhone
 #include "main/main_session.h"
 
 namespace Api {
@@ -90,11 +91,51 @@ void PeerSearch::requestPeers() {
 			const auto peerId = peerFromMTP(id);
 			parsed.peers.push_back(_session->data().peer(peerId));
 		}
+		if (!typed
+			&& parsed.my.empty()
+			&& parsed.peers.empty()
+			&& resolveEmail(requestId)) {
+			return;
+		}
 		finishPeers(requestId, std::move(parsed));
 	}).fail([=](const MTP::Error &error, mtpRequestId requestId) {
 		finishPeers(requestId, PeerSearchResult{});
 	}).send();
 	_peerRequests.emplace(requestId, _query);
+}
+
+// OwpenGram: on an email server a whole email address finds the person
+// like a phone number does, through contacts.resolvePhone.
+bool PeerSearch::resolveEmail(mtpRequestId searchRequestId) {
+	const auto i = _peerRequests.find(searchRequestId);
+	if (i == end(_peerRequests)) {
+		return false;
+	}
+	const auto phone = Info::Profile::EmailSearchQueryPhone(
+		_session,
+		i->second);
+	if (phone.isEmpty()) {
+		return false;
+	}
+	const auto query = i->second;
+	_peerRequests.erase(i);
+	const auto requestId = _session->api().request(MTPcontacts_ResolvePhone(
+		MTP_string(phone)
+	)).done([=](
+			const MTPcontacts_ResolvedPeer &result,
+			mtpRequestId requestId) {
+		const auto &data = result.data();
+		_session->data().processUsers(data.vusers());
+		_session->data().processChats(data.vchats());
+		auto parsed = PeerSearchResult();
+		parsed.peers.push_back(
+			_session->data().peer(peerFromMTP(data.vpeer())));
+		finishPeers(requestId, std::move(parsed));
+	}).fail([=](const MTP::Error &error, mtpRequestId requestId) {
+		finishPeers(requestId, PeerSearchResult{});
+	}).send();
+	_peerRequests.emplace(requestId, query);
+	return true;
 }
 
 void PeerSearch::requestSponsored() {

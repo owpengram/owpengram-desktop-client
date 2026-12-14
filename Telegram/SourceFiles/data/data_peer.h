@@ -624,6 +624,7 @@ protected:
 	void clearUserpic();
 	void invalidateEmptyUserpic();
 	void checkTrustedPayForMessage();
+	void refreshNameIndex();
 
 private:
 	void fillNames();

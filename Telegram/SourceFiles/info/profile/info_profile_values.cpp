@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "core/email_signup_phone.h"
 #include "countries/countries_instance.h"
 #include "data/notify/data_notify_settings.h"
 #include "data/stickers/data_custom_emoji.h"
@@ -207,8 +208,46 @@ QString NameWithoutStandInPhone(not_null<UserData*> user) {
 	return tr::lng_owpengram_unknown_user(tr::now);
 }
 
+// OwpenGram: on an email server the email plays the role of the phone
+// number. The own one comes from the app config, a peer's one arrives as
+// user.phone = encoded email (a digits-only stand-in decodes to nothing).
+QString PeerEmail(not_null<UserData*> user) {
+	if (user->isSelf()) {
+		return OwnAccountEmail(user);
+	}
+	return Core::EmailFromEncodedPhone(user->phone());
+}
+
+rpl::producer<QString> PeerEmailValue(not_null<UserData*> user) {
+	return rpl::merge(
+		user->session().changes().peerFlagsValue(
+			user,
+			UpdateFlag::PhoneNumber) | rpl::to_empty,
+		user->session().appConfig().refreshed()
+	) | rpl::map([=] {
+		return PeerEmail(user);
+	});
+}
+
+// OwpenGram: a search query that is a whole email address on an email
+// server can be resolved like a phone number: contacts.resolvePhone with
+// the encoded email. Returns that encoded value, or "" for other queries.
+QString EmailSearchQueryPhone(
+		not_null<Main::Session*> session,
+		const QString &query) {
+	if (!IsEmailIdentityServer(session)) {
+		return QString();
+	}
+	static const auto kEmail = QRegularExpression(
+		u"^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"_q);
+	const auto trimmed = query.trimmed();
+	return kEmail.match(trimmed).hasMatch()
+		? Core::EncodeEmailSignupPhone(trimmed)
+		: QString();
+}
+
 QString PhoneText(not_null<UserData*> user) {
-	if (const auto email = OwnAccountEmail(user); !email.isEmpty()) {
+	if (const auto email = PeerEmail(user); !email.isEmpty()) {
 		return email;
 	} else if (IsEmailSignupStandInPhone(user)) {
 		return QString();
@@ -219,14 +258,11 @@ QString PhoneText(not_null<UserData*> user) {
 rpl::producer<QString> PhoneLabelValue(
 		not_null<UserData*> user,
 		rpl::producer<QString> phoneLabel) {
-	if (!user->isSelf()) {
-		return phoneLabel;
-	}
 	return rpl::combine(
 		std::move(phoneLabel),
 		tr::lng_contact_details_email(),
-		user->session().appConfig().value() | rpl::map([=] {
-			return !OwnAccountEmail(user).isEmpty();
+		PeerEmailValue(user) | rpl::map([](const QString &email) {
+			return !email.isEmpty();
 		})
 	) | rpl::map([](const QString &phone, const QString &email, bool has) {
 		return has ? email : phone;
@@ -234,7 +270,7 @@ rpl::producer<QString> PhoneLabelValue(
 }
 
 QString CopyPhoneText(not_null<UserData*> user) {
-	return OwnAccountEmail(user).isEmpty()
+	return PeerEmail(user).isEmpty()
 		? tr::lng_profile_copy_phone(tr::now)
 		: tr::lng_context_copy_email(tr::now);
 }
@@ -266,13 +302,15 @@ rpl::producer<TextWithEntities> PhoneOrHiddenValue(not_null<UserData*> user) {
 			const QString &username,
 			const QString &about,
 			const QString &hidden) {
-		if (phone.text.isEmpty() && IsEmailSignupStandInPhone(user)) {
+		if (phone.text.isEmpty()
+			&& (IsEmailSignupStandInPhone(user)
+				|| IsEmailIdentityServer(&user->session()))) {
 			return TextWithEntities();
 		} else if (phone.text.isEmpty()
 			&& username.isEmpty()
 			&& about.isEmpty()) {
 			return tr::marked(hidden);
-		} else if (IsCollectiblePhone(user)) {
+		} else if (IsCollectiblePhone(user) && PeerEmail(user).isEmpty()) {
 			return tr::link(phone, u"internal:collectible_phone/"_q
 				+ user->phone() + '@' + QString::number(user->id.value));
 		} else {

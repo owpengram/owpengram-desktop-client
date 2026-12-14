@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/emoji_interactions.h"
 #include "chat_helpers/stickers_dice_pack.h"
 #include "core/application.h"
+#include "core/email_signup_phone.h"
 #include "data/business/data_shortcut_messages.h"
 #include "data/components/credits.h"
 #include "data/components/ephemeral_messages.h"
@@ -2322,6 +2323,8 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 						|| user->isSelf()
 						|| user->phone().isEmpty())
 						? QString()
+						: !Core::EmailFromEncodedPhone(user->phone()).isEmpty()
+						? Core::EmailFromEncodedPhone(user->phone())
 						: Ui::FormatPhone(user->phone())),
 					user->editableUsername());
 

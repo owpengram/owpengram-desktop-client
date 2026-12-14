@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "apiwrap.h"
 #include "base/timer_rpl.h"
 #include "core/application.h"
+#include "core/email_signup_phone.h"
 #include "data/business/data_business_common.h"
 #include "data/business/data_business_info.h"
 #include "data/components/credits.h"
@@ -179,7 +180,9 @@ UserData::~UserData() = default;
 
 bool UserData::canShareThisContact() const {
 	if (Info::Profile::IsEmailIdentityServer(&session())) {
-		return false;
+		// OwpenGram: on an email server a contact is shared by its email
+		// (a vCard with EMAIL), so only people whose email we see qualify.
+		return !isSelf() && !Core::EmailFromEncodedPhone(_phone).isEmpty();
 	}
 	return canShareThisContactFast()
 		|| !owner().findContactPhone(peerToUser(id)).isEmpty();
@@ -498,7 +501,14 @@ void UserData::setUsername(const QString &username) {
 
 void UserData::setPhone(const QString &newPhone) {
 	if (_phone != newPhone) {
+		// OwpenGram: a decoded email is part of the search words, so
+		// local search finds the person by it.
+		const auto emailChanged = (Core::EmailFromEncodedPhone(_phone)
+			!= Core::EmailFromEncodedPhone(newPhone));
 		_phone = newPhone;
+		if (emailChanged) {
+			refreshNameIndex();
+		}
 	}
 }
 

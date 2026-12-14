@@ -113,4 +113,20 @@ bool IsEmailSignupPhone(const QString &phone) {
 	return false;
 }
 
+QString EmailFromEncodedPhone(const QString &phone) {
+	auto value = phone.trimmed();
+	if (value.startsWith(QChar('+'))) {
+		value = value.mid(1);
+	}
+	if (!IsEmailSignupPhone(value)) {
+		return QString();
+	}
+	const auto email = DecodeEmailSignupPhone(value);
+	return (email.count(QChar('@')) == 1
+		&& !email.startsWith(QChar('@'))
+		&& !email.endsWith(QChar('@')))
+		? email
+		: QString();
+}
+
 } // namespace Core

@@ -524,6 +524,12 @@ void AddContactBox::save() {
 		const auto user = list.isEmpty()
 			? nullptr
 			: extractUser(list.front());
+		if (user && _emailMode && !user->isContact()) {
+			// OwpenGram: an import that matched an email made the person
+			// a contact, even if the returned user lacks the flag; put
+			// them into the local contacts list right away.
+			user->setIsContact(true);
+		}
 		if (user) {
 			if (user->isContact() || user->session().supportMode()) {
 				if (const auto window = user->session().tryResolveWindow()) {

@@ -462,6 +462,9 @@ std::unique_ptr<PeerListRow> BlockedBoxController::createRow(
 		const auto user = peer->asUser();
 		if (!user) {
 			return tr::lng_group_status(tr::now);
+		} else if (const auto email = Info::Profile::PeerEmail(user);
+				!email.isEmpty()) {
+			return email;
 		} else if (!user->phone().isEmpty()
 			&& !Info::Profile::IsEmailSignupStandInPhone(user)) {
 			return Ui::FormatPhone(user->phone());
@@ -481,7 +484,8 @@ std::unique_ptr<PeerListRow> BlockedBoxController::createRow(
 
 PhoneNumberPrivacyController::PhoneNumberPrivacyController(
 	not_null<Window::SessionController*> controller)
-: _controller(controller) {
+: _controller(controller)
+, _email(Info::Profile::IsEmailIdentityServer(&controller->session())) {
 }
 
 UserPrivacy::Key PhoneNumberPrivacyController::key() const {
@@ -489,18 +493,25 @@ UserPrivacy::Key PhoneNumberPrivacyController::key() const {
 }
 
 rpl::producer<QString> PhoneNumberPrivacyController::title() const {
-	return tr::lng_edit_privacy_phone_number_title();
+	return _email
+		? tr::lng_owpengram_privacy_email_title()
+		: tr::lng_edit_privacy_phone_number_title();
 }
 
 auto PhoneNumberPrivacyController::optionsTitleKey() const
 -> rpl::producer<QString> {
-	return tr::lng_edit_privacy_phone_number_header();
+	return _email
+		? tr::lng_owpengram_privacy_email_header()
+		: tr::lng_edit_privacy_phone_number_header();
 }
 
 auto PhoneNumberPrivacyController::warning() const
 -> rpl::producer<TextWithEntities> {
 	using namespace rpl::mappers;
 	const auto self = _controller->session().user();
+	if (_email) {
+		return tr::lng_owpengram_privacy_email_warning(tr::marked);
+	}
 	return rpl::combine(
 		_phoneNumberOption.value(),
 		_addedByPhone.value(),
@@ -584,7 +595,9 @@ object_ptr<Ui::RpWidget> PhoneNumberPrivacyController::setupMiddleWidget(
 	Ui::AddSkip(container);
 	Ui::AddSubsectionTitle(
 		container,
-		tr::lng_edit_privacy_phone_number_find());
+		(_email
+			? tr::lng_owpengram_privacy_find_by_email()
+			: tr::lng_edit_privacy_phone_number_find()));
 	const auto group = std::make_shared<Ui::RadioenumGroup<Option>>();
 	group->setChangedCallback([=](Option value) {
 		_addedByPhone = value;
@@ -608,10 +621,16 @@ object_ptr<Ui::RpWidget> PhoneNumberPrivacyController::setupMiddleWidget(
 	Ui::AddDivider(container);
 
 	using namespace rpl::mappers;
-	widget->toggleOn(_phoneNumberOption.value(
-	) | rpl::map(
-		_1 == Option::Nobody
-	));
+	if (_email) {
+		// OwpenGram: finding by email is checked on its own on the server,
+		// whoever may see the email, so the choice is always offered.
+		widget->toggle(true, anim::type::instant);
+	} else {
+		widget->toggleOn(_phoneNumberOption.value(
+		) | rpl::map(
+			_1 == Option::Nobody
+		));
+	}
 
 	_saveAdditional = [=] {
 		controller->session().api().userPrivacy().save(

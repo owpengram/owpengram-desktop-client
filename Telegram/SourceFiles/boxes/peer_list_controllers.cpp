@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/dialogs_main_list.h"
 #include "history/history.h"
 #include "history/history_item.h"
+#include "info/profile/info_profile_values.h" // EmailSearchQueryPhone
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
@@ -299,6 +300,12 @@ void PeerListGlobalSearchController::searchOnServer() {
 		MTP_string(_query),
 		MTP_int(SearchPeopleLimit)
 	)).done([=](const MTPcontacts_Found &result, mtpRequestId requestId) {
+		const auto &data = result.data();
+		if (data.vmy_results().v.isEmpty()
+			&& data.vresults().v.isEmpty()
+			&& resolveEmail(requestId)) {
+			return;
+		}
 		searchDone(result, requestId);
 	}).fail([=](const MTP::Error &error, mtpRequestId requestId) {
 		if (_requestId == requestId) {
@@ -307,6 +314,42 @@ void PeerListGlobalSearchController::searchOnServer() {
 		}
 	}).send();
 	_queries.emplace(_requestId, _query);
+}
+
+// OwpenGram: on an email server a whole email address finds the person
+// like a phone number does, through contacts.resolvePhone. The answer is
+// fed to searchDone() as the original search request's result.
+bool PeerListGlobalSearchController::resolveEmail(mtpRequestId requestId) {
+	const auto i = _queries.find(requestId);
+	if (i == end(_queries)) {
+		return false;
+	}
+	const auto phone = Info::Profile::EmailSearchQueryPhone(
+		_session,
+		i->second);
+	if (phone.isEmpty()) {
+		return false;
+	}
+	const auto empty = [=] {
+		return MTP_contacts_found(
+			MTP_vector<MTPPeer>(),
+			MTP_vector<MTPPeer>(),
+			MTP_vector<MTPChat>(),
+			MTP_vector<MTPUser>());
+	};
+	_api.request(MTPcontacts_ResolvePhone(
+		MTP_string(phone)
+	)).done([=](const MTPcontacts_ResolvedPeer &result) {
+		const auto &data = result.data();
+		searchDone(MTP_contacts_found(
+			MTP_vector<MTPPeer>(),
+			MTP_vector<MTPPeer>(1, data.vpeer()),
+			data.vchats(),
+			data.vusers()), requestId);
+	}).fail([=] {
+		searchDone(empty(), requestId);
+	}).send();
+	return true;
 }
 
 void PeerListGlobalSearchController::searchDone(

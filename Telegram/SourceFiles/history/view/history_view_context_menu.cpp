@@ -1956,7 +1956,9 @@ void FillContextMenuItems(
 		if (const auto contact = itemMedia
 			? itemMedia->sharedContact()
 			: nullptr) {
-			if (!emailServer
+			// OwpenGram: on email servers a card without a phone (the
+			// email in its vCard) is shared like any card.
+			if ((!emailServer || contact->phoneNumber.isEmpty())
 				&& view->data()->allowsForward()
 				&& !list->hasCopyRestriction(view->data())
 				&& !contact->vcard.isEmpty()) {
@@ -1983,6 +1985,26 @@ void FillContextMenuItems(
 				result->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
 					QGuiApplication::clipboard()->setText(phone);
 				}, &st::menuIconCopy);
+			}
+			if (emailServer) {
+				using Type = Data::SharedContact::VcardItemType;
+				const auto items = Data::SharedContact::ParseVcard(
+					contact->vcard);
+				const auto i = ranges::find(
+					items,
+					Type::Email,
+					&Data::SharedContact::VcardItem::type);
+				const auto email = (i != end(items))
+					? i->value.trimmed()
+					: QString();
+				if (!email.isEmpty()) {
+					result->addAction(
+						tr::lng_context_copy_email(tr::now),
+						[=] {
+							QGuiApplication::clipboard()->setText(email);
+						},
+						&st::menuIconCopy);
+				}
 			}
 		} else if (itemMedia && itemMedia->gift()) {
 			AddGiftMessageAction(result, view->data(), list->controller());

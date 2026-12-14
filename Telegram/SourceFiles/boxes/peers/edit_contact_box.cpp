@@ -303,15 +303,28 @@ void Controller::setupContent() {
 }
 
 void Controller::setupCover() {
+	// OwpenGram: on an email server the email stands where the number is,
+	// read-only, as Telegram shows the saved number under the name.
+	const auto email = Info::Profile::PeerEmail(_user);
+	const auto emailServer = Info::Profile::IsEmailIdentityServer(
+		&_user->session());
+	auto status = rpl::producer<QString>();
+	if (!email.isEmpty()) {
+		status = rpl::single(email);
+	} else if (emailServer) {
+		status = rpl::single(QString());
+	} else if (_phone.isEmpty()
+		|| Info::Profile::IsEmailSignupStandInPhone(_user)) {
+		status = tr::lng_contact_mobile_hidden();
+	} else {
+		status = rpl::single(Ui::FormatPhone(_phone));
+	}
 	_box->addRow(
 		object_ptr<Cover>(
 			_box,
 			_window,
 			_user,
-			((_phone.isEmpty()
-					|| Info::Profile::IsEmailSignupStandInPhone(_user))
-				? tr::lng_contact_mobile_hidden()
-				: rpl::single(Ui::FormatPhone(_phone)))),
+			std::move(status)),
 		style::margins());
 }
 

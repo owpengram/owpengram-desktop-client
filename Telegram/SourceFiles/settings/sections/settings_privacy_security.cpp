@@ -201,43 +201,6 @@ void ClearPaymentInfoBoxBuilder(
 	box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
 }
 
-void FindByEmailPrivacyBox(
-		not_null<Ui::GenericBox*> box,
-		not_null<::Main::Session*> session) {
-	using Option = Privacy::Option;
-	constexpr auto kKey = Privacy::Key::AddedByPhone;
-	box->setTitle(tr::lng_owpengram_privacy_find_by_email());
-	const auto group = std::make_shared<Ui::RadioenumGroup<Option>>(
-		Option::Everyone);
-	const auto add = [&](Option option, const QString &text) {
-		box->addRow(object_ptr<Ui::Radioenum<Option>>(
-			box,
-			group,
-			option,
-			text));
-	};
-	add(Option::Everyone, tr::lng_edit_privacy_everyone(tr::now));
-	add(Option::Contacts, tr::lng_edit_privacy_contacts(tr::now));
-	session->api().userPrivacy().value(
-		kKey
-	) | rpl::take(
-		1
-	) | rpl::on_next([=](const Privacy::Rule &value) {
-		group->setValue((value.option == Option::Contacts)
-			? Option::Contacts
-			: Option::Everyone);
-	}, box->lifetime());
-	session->api().userPrivacy().reload(kKey);
-
-	box->addButton(tr::lng_settings_save(), [=] {
-		session->api().userPrivacy().save(
-			kKey,
-			Privacy::Rule{ .option = group->current() });
-		box->closeBox();
-	});
-	box->addButton(tr::lng_cancel(), [=] { box->closeBox(); });
-}
-
 } // namespace
 
 rpl::producer<QString> PrivacyButtonLabel(
@@ -859,31 +822,23 @@ void BuildPrivacySection(SectionBuilder &builder) {
 
 	using Key = Privacy::Key;
 
+	// OwpenGram: on an email server the email plays the phone number's
+	// role, so the same row is "Email": who can see it, who can find me.
 	const auto emailIdentity = Info::Profile::IsEmailIdentityServer(session);
-	const auto phoneNumber = emailIdentity
-		? nullptr
-		: builder.addPrivacyButton({
-			.id = u"privacy/phone_number"_q,
-			.title = tr::lng_settings_phone_number_privacy(),
-			.key = Key::PhoneNumber,
-			.controllerFactory = [=] {
-				return std::make_unique<PhoneNumberPrivacyController>(
-					controller);
-			},
-			.keywords = { u"phone"_q, u"number"_q },
-		});
-	if (emailIdentity) {
-		builder.addButton({
-			.id = u"privacy/find_by_email"_q,
-			.title = tr::lng_owpengram_privacy_find_by_email(),
-			.st = &st::settingsButtonNoIcon,
-			.label = PrivacyString(session, Key::AddedByPhone),
-			.onClick = [=] {
-				controller->show(Box(FindByEmailPrivacyBox, session));
-			},
-			.keywords = { u"email"_q, u"find"_q, u"search"_q },
-		});
-	}
+	const auto phoneNumber = builder.addPrivacyButton({
+		.id = u"privacy/phone_number"_q,
+		.title = (emailIdentity
+			? tr::lng_contact_details_email()
+			: tr::lng_settings_phone_number_privacy()),
+		.key = Key::PhoneNumber,
+		.controllerFactory = [=] {
+			return std::make_unique<PhoneNumberPrivacyController>(
+				controller);
+		},
+		.keywords = (emailIdentity
+			? QStringList{ u"email"_q, u"find"_q, u"search"_q }
+			: QStringList{ u"phone"_q, u"number"_q }),
+	});
 
 	builder.addPrivacyButton({
 		.id = u"privacy/last_seen"_q,

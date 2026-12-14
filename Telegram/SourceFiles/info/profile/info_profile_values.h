@@ -64,6 +64,11 @@ rpl::producer<not_null<PeerData*>> MigratedOrMeValue(
 [[nodiscard]] bool OwnPhoneIsEmailSignupStandIn(
 	not_null<Main::Session*> session);
 [[nodiscard]] QString NameWithoutStandInPhone(not_null<UserData*> user);
+[[nodiscard]] QString PeerEmail(not_null<UserData*> user);
+[[nodiscard]] rpl::producer<QString> PeerEmailValue(not_null<UserData*> user);
+[[nodiscard]] QString EmailSearchQueryPhone(
+	not_null<Main::Session*> session,
+	const QString &query);
 [[nodiscard]] QString PhoneText(not_null<UserData*> user);
 [[nodiscard]] rpl::producer<QString> PhoneLabelValue(
 	not_null<UserData*> user,

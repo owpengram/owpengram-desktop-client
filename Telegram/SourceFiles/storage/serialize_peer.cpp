@@ -6,6 +6,7 @@ For license and copyright information please follow this link:
 https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #include "storage/serialize_peer.h"
+#include "core/email_signup_phone.h"
 
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -234,8 +235,9 @@ PeerData *readPeer(
 			const auto showPhone = !user->isServiceUser()
 				&& (user->id != selfId)
 				&& (contact <= 0);
+			const auto email = Core::EmailFromEncodedPhone(phone);
 			const auto pname = (showPhone && !phone.isEmpty())
-				? Ui::FormatPhone(phone)
+				? (email.isEmpty() ? Ui::FormatPhone(phone) : email)
 				: QString();
 
 			user->setPhone(phone);
