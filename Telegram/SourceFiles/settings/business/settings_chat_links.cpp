@@ -795,18 +795,18 @@ void ChatLinks::setupContent(
 				tr::marked)
 			: tr::link(links[0], "https://" + links[0]);
 	};
-	auto list = std::vector<QString>();
+	auto footerLinks = std::vector<QString>();
 	if (!username.isEmpty()) {
-		list.push_back(username);
+		footerLinks.push_back(username);
 	}
 	if (!Info::Profile::IsEmailSignupStandInPhone(self)) {
-		list.push_back('+' + self->phone());
+		footerLinks.push_back('+' + self->phone());
 	}
-	if (list.empty()) {
+	if (footerLinks.empty()) {
 		Ui::ResizeFitChild(this, content);
 		return;
 	}
-	auto links = make(std::move(list));
+	auto links = make(std::move(footerLinks));
 	auto label = object_ptr<Ui::FlatLabel>(
 		content,
 		tr::lng_chat_links_footer(
