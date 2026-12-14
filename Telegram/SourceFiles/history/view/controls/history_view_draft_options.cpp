@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_helpers.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_common.h"
 #include "ui/chat/chat_style.h"
@@ -1271,12 +1272,15 @@ void DraftOptionsBox(
 			)->setClickedCallback([=] {
 				Settings::ShowPremiumPromoToast(
 					show,
-					tr::lng_article_premium_required(
-						tr::now,
-						lt_link,
-						tr::link(tr::bold(
-							tr::lng_article_premium_required_link(tr::now))),
-						tr::marked),
+					Owpengram::RewriteProductNames(
+						&show->session(),
+						tr::lng_article_premium_required(
+							tr::now,
+							lt_link,
+							tr::link(tr::bold(
+								tr::lng_article_premium_required_link(
+									tr::now))),
+							tr::marked)),
 					u"rich_message"_q);
 			});
 		} else if (canDropNames) {

@@ -110,6 +110,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/audio/media_audio_capture.h"
 #include "menu/menu_send.h"
 #include "mtproto/mtproto_config.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "storage/storage_account.h"
 #include "support/support_common.h"
@@ -4637,16 +4638,17 @@ void SetupRestrictionView(
 			state->button->setClickedCallback([=] {
 				::Settings::ShowPremiumPromoToast(
 					show,
-					tr::lng_send_non_premium_message_toast(
-						tr::now,
-						lt_user,
-						TextWithEntities{ peer->shortName() },
-						lt_link,
-						tr::link(
-							tr::bold(
+					Owpengram::RewriteProductNames(
+						&peer->session(),
+						tr::lng_send_non_premium_message_toast(
+							tr::now,
+							lt_user,
+							TextWithEntities{ peer->shortName() },
+							lt_link,
+							tr::link(tr::bold(
 								tr::lng_send_non_premium_message_toast_link(
 									tr::now))),
-						tr::rich),
+							tr::rich)),
 					u"require_premium"_q);
 			});
 			state->label = makeLabel(value.text, st->premiumRequired.label);

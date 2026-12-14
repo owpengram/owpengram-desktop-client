@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_icon.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/controls/feature_list.h"
 #include "ui/layers/generic_box.h"
@@ -195,12 +196,15 @@ struct State {
 
 [[nodiscard]] object_ptr<Ui::RpWidget> MakeAbout(
 		QWidget *parent,
+		not_null<Main::Session*> session,
 		rpl::producer<State> state,
 		const style::StealthBoxStyle &st) {
-	auto text = std::move(state) | rpl::map([](const State &state) {
+	auto text = std::move(state) | rpl::map([=](const State &state) {
 		return state.premium
 			? tr::lng_stealth_mode_about(tr::now)
-			: tr::lng_stealth_mode_unlock_about(tr::now);
+			: Owpengram::RewriteProductNames(
+				session,
+				tr::lng_stealth_mode_unlock_about(tr::now));
 	});
 	return object_ptr<Ui::PaddingWrap<Ui::FlatLabel>>(
 		parent,
@@ -305,7 +309,9 @@ struct State {
 		box->setStyle(st.box);
 		box->addRow(MakeLogo(box, st));
 		box->addRow(MakeTitle(box, st), style::al_top);
-		box->addRow(MakeAbout(box, data->state.value(), st), style::al_top);
+		box->addRow(
+			MakeAbout(box, &show->session(), data->state.value(), st),
+			style::al_top);
 		const auto make = [&](const Ui::FeatureListEntry &entry) {
 			return Ui::MakeFeatureListEntry(
 				box,

@@ -23,6 +23,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h" // ShowPremium.
 #include "ui/boxes/confirm_box.h"
 #include "ui/effects/premium_bubble.h"
@@ -454,7 +455,7 @@ void SimpleLimitBox(
 	top->add(
 		object_ptr<Ui::FlatLabel>(
 			box,
-			std::move(text),
+			Owpengram::RewriteProductNames(session, std::move(text)),
 			st::aboutRevokePublicLabel),
 		padding);
 
@@ -1067,7 +1068,7 @@ void FileSizeLimitBox(
 		box->setTitle(tr::lng_file_size_limit_title());
 		box->addRow(object_ptr<Ui::FlatLabel>(
 			box,
-			std::move(text),
+			Owpengram::RewriteProductNames(session, std::move(text)),
 			st::aboutRevokePublicLabel));
 		if (canUpgrade) {
 			box->addButton(tr::lng_limits_increase(), [=] {

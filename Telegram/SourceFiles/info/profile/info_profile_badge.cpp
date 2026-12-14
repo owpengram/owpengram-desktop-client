@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "ui/text/text_custom_emoji.h"
 #include "ui/widgets/buttons.h"
 #include "ui/power_saving.h"
@@ -94,7 +95,7 @@ void Badge::setContent(Content content) {
 			if (_content.emojiStatusId) {
 				return tr::lng_profile_bot_emoji_status_access(tr::now);
 			}
-			return tr::lng_premium_summary_title(tr::now);
+			return Owpengram::PremiumName(_session);
 		case BadgeType::Scam:
 			return tr::lng_scam_badge(tr::now);
 		case BadgeType::Fake:

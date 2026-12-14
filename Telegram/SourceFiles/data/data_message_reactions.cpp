@@ -17,7 +17,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/group/calls_group_messages.h"
 #include "chat_helpers/stickers_lottie.h"
 #include "core/application.h"
-#include "core/branding.h"
 #include "data/components/credits.h"
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_changes.h"
@@ -37,6 +36,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "mtproto/mtproto_config.h"
+#include "owpengram/owpengram_product_names.h"
 #include "storage/localimageloader.h"
 #include "ui/image/image_location_factory.h"
 #include "ui/animated_icon.h"
@@ -1580,7 +1580,9 @@ not_null<Reaction*> Reactions::lookupPaid() {
 		const auto select = generate(u"star_reaction_select"_q);
 		_paid.emplace(Reaction{
 			.id = ReactionId::Paid(),
-			.title = Branding::ShortAppName.utf16() + u" Star"_q,
+			.title = Owpengram::RewriteProductNames(
+				&_owner->session(),
+				u"Telegram Star"_q),
 			.appearAnimation = appear,
 			.selectAnimation = select,
 			.centerIcon = center,

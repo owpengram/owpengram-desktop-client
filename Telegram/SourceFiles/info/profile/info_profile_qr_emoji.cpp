@@ -19,6 +19,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/effects/animations.h"
 #include "ui/effects/peer_qr_surface.h"
@@ -617,12 +618,14 @@ QrEmojiPicker CreateQrEmojiPicker(
 		}
 		Settings::ShowPremiumPromoToast(
 			show,
-			tr::lng_animated_emoji_subscribe(
-				tr::now,
-				lt_link,
-				tr::link(
-					tr::bold(tr::lng_animated_emoji_subscribe_link(tr::now))),
-				tr::marked),
+			Owpengram::RewriteProductNames(
+				session,
+				tr::lng_animated_emoji_subscribe(
+					tr::now,
+					lt_link,
+					tr::link(tr::bold(
+						tr::lng_animated_emoji_subscribe_link(tr::now))),
+					tr::marked)),
 			u"animated_emoji"_q);
 		return false;
 	}) | rpl::before_next([=](const QString &key) {

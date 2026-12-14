@@ -64,6 +64,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_single_player.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "payments/payments_checkout_process.h"
 #include "payments/payments_form.h"
 #include "payments/payments_non_panel_process.h"
@@ -1885,7 +1886,7 @@ void GenericCreditsEntryBody(
 					: e.postsSearch
 					? tr::lng_credits_box_history_entry_posts_search(tr::now)
 					: e.premiumMonthsForStars
-					? tr::lng_premium_summary_title(tr::now)
+					? Owpengram::PremiumName(session)
 					: e.giftOffer
 					? tr::lng_credits_box_history_entry_gift_offer(tr::now)
 					: !e.title.isEmpty()
@@ -1913,7 +1914,9 @@ void GenericCreditsEntryBody(
 					? tr::lng_credits_box_history_entry_gift_name(tr::now)
 					: (peer && !e.reaction)
 					? peer->name()
-					: Ui::GenerateEntryName(e).text),
+					: Owpengram::RewriteProductNames(
+						session,
+						Ui::GenerateEntryName(e).text)),
 				st::creditsBoxAboutTitle),
 			style::al_top);
 
@@ -3872,7 +3875,9 @@ void MaybeRequestBalanceIncrease(
 			}
 		} else if (session->appConfig().starsSpendTopupInvoiceDisabled()
 			&& SpendPurposePeerId(&session->data(), source)) {
-			show->showToast(tr::lng_credits_topup_disabled(tr::now));
+			show->showToast(Owpengram::RewriteProductNames(
+				session,
+				tr::lng_credits_topup_disabled(tr::now)));
 			if (const auto onstack = done) {
 				onstack(SmallBalanceResult::Blocked);
 			}
@@ -3899,8 +3904,9 @@ void MaybeRequestBalanceIncrease(
 				});
 			}, box->lifetime());
 		} else {
-			show->showToast(
-				tr::lng_credits_purchase_blocked(tr::now));
+			show->showToast(Owpengram::RewriteProductNames(
+				session,
+				tr::lng_credits_purchase_blocked(tr::now)));
 			if (const auto onstack = done) {
 				onstack(SmallBalanceResult::Blocked);
 			}

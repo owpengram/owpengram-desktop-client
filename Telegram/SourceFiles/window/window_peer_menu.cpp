@@ -103,6 +103,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "menu/menu_mute.h"
 #include "menu/menu_ttl_validator.h"
 #include "mtproto/mtproto_config.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_common.h"
@@ -1601,15 +1602,16 @@ void ShowDisableSharingBox(
 		});
 		button->setText(
 			Data::AmPremiumValue(&peer->session())
-			| rpl::map([](bool premium) {
+			| rpl::map([=](bool premium) {
 				if (premium) {
 					return TextWithEntities{
 						tr::lng_disable_sharing_button(tr::now) };
 				}
 				return Ui::Text::IconEmoji(
 					&st::disableSharingButtonLock
-				).append(
-					' ' + tr::lng_disable_sharing_unlock(tr::now));
+				).append(' ' + Owpengram::RewriteProductNames(
+					&peer->session(),
+					tr::lng_disable_sharing_unlock(tr::now)));
 			}));
 
 		box->setShowFinishedCallback([animate = std::move(icon.animate)] {
@@ -2503,8 +2505,13 @@ void PeerMenuTodoWantsPremium(TodoWantsPremium type) {
 		}
 		return false;
 	};
-	const auto link = tr::link(
-		tr::semibold(tr::lng_todo_premium_link(tr::now)));
+	auto premiumLink = tr::lng_todo_premium_link(tr::now);
+	if (const auto controller = window->sessionController()) {
+		premiumLink = Owpengram::RewriteProductNames(
+			&controller->session(),
+			std::move(premiumLink));
+	}
+	const auto link = tr::link(tr::semibold(premiumLink));
 	const auto text = [&] {
 		switch (type) {
 		case TodoWantsPremium::Create: return tr::lng_todo_create_premium;

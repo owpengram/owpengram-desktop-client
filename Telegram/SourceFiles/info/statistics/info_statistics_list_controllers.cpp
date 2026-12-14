@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/settings_credits_graphics.h" // PaintSubscriptionRightLabelCallback
 #include "ui/effects/credits_graphics.h"
 #include "ui/effects/outline_segments.h" // Ui::UnreadStoryOutlineGradient.
@@ -907,7 +908,9 @@ void CreditsRow::init() {
 	const auto isSpecial = PeerListRow::special();
 	const auto name = !isSpecial
 		? PeerListRow::generateName()
-		: Ui::GenerateEntryName(_entry).text;
+		: Owpengram::RewriteProductNames(
+			_session,
+			Ui::GenerateEntryName(_entry).text);
 	_name = (_entry.isLiveStoryReaction() || _entry.paidMessagesCount)
 		? name
 		: _entry.postsSearch
@@ -953,7 +956,9 @@ void CreditsRow::init() {
 		: _entry.giftUpgraded
 		? tr::lng_credits_box_history_entry_gift_upgrade(tr::now)
 		: (_name == name)
-		? Ui::GenerateEntryName(_entry).text
+		? Owpengram::RewriteProductNames(
+			_session,
+			Ui::GenerateEntryName(_entry).text)
 		: name;
 	_description.setText(st::defaultTextStyle, description);
 	PeerListRow::setCustomStatus(langDateTime(_entry.date));

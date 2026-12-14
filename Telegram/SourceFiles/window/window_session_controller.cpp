@@ -26,6 +26,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_controller.h"
 #include "info/info_memento.h"
 #include "inline_bots/bot_attach_web_view.h"
+#include "owpengram/owpengram_product_names.h"
 #include "window/section_widget.h"
 #include "window/window_chat_preview.h"
 #include "window/window_chat_switch_process.h"
@@ -2590,7 +2591,9 @@ void SessionController::setupPremiumToast() {
 		return premium;
 	}) | rpl::on_next([=] {
 		MainWindowShow(this).showToast({
-			.text = { tr::lng_premium_success(tr::now) },
+			.text = { Owpengram::RewriteProductNames(
+				&session(),
+				tr::lng_premium_success(tr::now)) },
 			.iconLottie = u"toast/star_premium_2"_q,
 			.iconLottieSize = st::toastLottieIconSize,
 			.adaptive = true,

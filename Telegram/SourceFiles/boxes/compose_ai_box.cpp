@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_check_item.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_shortcuts.h"
 #include "spellcheck/platform/platform_language.h"
@@ -2670,11 +2671,14 @@ void ShowComposeAiError(
 		Settings::ShowPremiumPromoToast(
 			show,
 			ChatHelpers::ResolveWindowDefault(),
-			tr::lng_ai_compose_flood_text(
-				tr::now,
-				lt_link,
-				tr::link(tr::lng_ai_compose_flood_link(tr::now, tr::bold)),
-				tr::rich),
+			Owpengram::RewriteProductNames(
+				&show->session(),
+				tr::lng_ai_compose_flood_text(
+					tr::now,
+					lt_link,
+					tr::link(
+						tr::lng_ai_compose_flood_link(tr::now, tr::bold)),
+					tr::rich)),
 			u"ai_compose"_q);
 	} else if (error == u"INPUT_TEXT_TOO_LONG"_q) {
 		show->showToast(tr::lng_ai_compose_error_too_long(tr::now));

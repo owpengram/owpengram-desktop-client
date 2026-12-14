@@ -46,6 +46,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "menu/menu_sponsored.h"
+#include "owpengram/owpengram_product_names.h"
 #include "platform/platform_notifications_manager.h"
 #include "settings/settings_credits_graphics.h"
 #include "storage/storage_account.h"
@@ -1524,8 +1525,11 @@ void ShowTrialTranscribesToast(int left, TimeId until) {
 			lt_link,
 			tr::link(tr::lng_settings_privacy_premium_link(tr::now)),
 			tr::marked);
+	const auto controller = window->sessionController();
 	window->uiShow()->showToast(Ui::Toast::Config{
-		.text = text,
+		.text = (controller
+			? Owpengram::RewriteProductNames(&controller->session(), text)
+			: text),
 		.filter = filter,
 		.duration = kToastDuration,
 	});

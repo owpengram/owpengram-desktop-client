@@ -38,6 +38,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_single_player.h"
 #include "main/main_session.h"
 #include "menu/menu_checked_action.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
@@ -280,10 +281,12 @@ EffectPreview::EffectPreview(
 		this,
 		object_ptr<Ui::FlatLabel>(
 			this,
-			tr::lng_effect_premium(
-				lt_link,
-				tr::lng_effect_premium_link(tr::link),
-				tr::marked),
+			Owpengram::RewriteProductNames(
+				&_history->session(),
+				tr::lng_effect_premium(
+					lt_link,
+					tr::lng_effect_premium_link(tr::link),
+					tr::marked)),
 			st::effectPreviewPromoLabel),
 		st::effectPreviewPromoPadding))
 , _bottom(_send ? ((Ui::RpWidget*)_send.get()) : _premiumPromoLabel.get())

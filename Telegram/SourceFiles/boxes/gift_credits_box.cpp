@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_user.h"
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/settings_credits_graphics.h"
 #include "ui/controls/userpic_button.h"
 #include "ui/effects/premium_graphics.h"
@@ -232,7 +233,9 @@ void ShowGiftCreditsBox(
 
 	};
 	auto initBox = [=](not_null<PeerListBox*> peersBox) {
-		peersBox->setTitle(tr::lng_credits_gift_title());
+		peersBox->setTitle(Owpengram::RewriteProductNames(
+			&controller->session(),
+			tr::lng_credits_gift_title()));
 		peersBox->addButton(tr::lng_cancel(), [=] { peersBox->closeBox(); });
 	};
 

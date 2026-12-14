@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
+#include "owpengram/owpengram_product_names.h"
 #include "payments/ui/payments_reaction_box.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_common.h"
@@ -868,16 +869,18 @@ std::unique_ptr<PeerListRow> ContactsBoxController::createRow(
 RecipientMoneyRestrictionError WriteMoneyRestrictionError(
 		not_null<UserData*> user) {
 	return {
-		.text = tr::lng_send_non_premium_message_toast(
-			tr::now,
-			lt_user,
-			TextWithEntities{ user->shortName() },
-			lt_link,
-			tr::link(
-				tr::bold(
-					tr::lng_send_non_premium_message_toast_link(
-						tr::now))),
-			tr::rich),
+		.text = Owpengram::RewriteProductNames(
+			&user->session(),
+			tr::lng_send_non_premium_message_toast(
+				tr::now,
+				lt_user,
+				TextWithEntities{ user->shortName() },
+				lt_link,
+				tr::link(
+					tr::bold(
+						tr::lng_send_non_premium_message_toast_link(
+							tr::now))),
+				tr::rich)),
 	};
 }
 

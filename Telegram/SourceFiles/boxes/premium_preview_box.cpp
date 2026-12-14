@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "media/streaming/media_streaming_instance.h"
 #include "media/streaming/media_streaming_player.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_business.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/boxes/confirm_box.h"
@@ -1198,8 +1199,10 @@ void PreviewBox(
 	auto title = state->selected.value(
 	) | rpl::map(SectionTitle) | rpl::flatten_latest();
 
-	auto text = state->selected.value(
-	) | rpl::map(SectionAbout) | rpl::flatten_latest();
+	auto text = Owpengram::RewriteProductNames(
+		&show->session(),
+		state->selected.value(
+		) | rpl::map(SectionAbout) | rpl::flatten_latest());
 
 	box->addRow(
 		object_ptr<Ui::FlatLabel>(
@@ -1262,7 +1265,9 @@ void PreviewBox(
 				? tr::lng_premium_unlock_emoji()
 				: (section == PremiumFeature::EmojiStatus)
 				? tr::lng_premium_unlock_status()
-				: tr::lng_premium_more_about();
+				: Owpengram::RewriteProductNames(
+					&show->session(),
+					tr::lng_premium_more_about());
 		}) | rpl::flatten_latest();
 		auto button = descriptor.fromSettings
 			? object_ptr<Ui::GradientButton>::fromRaw(
@@ -1417,7 +1422,7 @@ void Show(
 		std::shared_ptr<ChatHelpers::Show> show,
 		Descriptor &&descriptor) {
 	if (!show->session().premiumPossible()) {
-		auto box = Box(PremiumUnavailableBox);
+		auto box = Box(PremiumUnavailableBox, &show->session());
 		const auto raw = box.data();
 		show->showBox(std::move(box));
 		if (descriptor.shownCallback) {
@@ -1570,11 +1575,13 @@ void ShowPremiumPreviewToBuy(
 	});
 }
 
-void PremiumUnavailableBox(not_null<Ui::GenericBox*> box) {
+void PremiumUnavailableBox(
+		not_null<Ui::GenericBox*> box,
+		not_null<Main::Session*> session) {
 	Ui::ConfirmBox(box, {
-		.text = tr::lng_premium_unavailable(
-			tr::now,
-			tr::rich),
+		.text = Owpengram::RewriteProductNames(
+			session,
+			tr::lng_premium_unavailable(tr::now, tr::rich)),
 		.inform = true,
 	});
 }

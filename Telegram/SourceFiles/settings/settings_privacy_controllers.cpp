@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/sections/settings_privacy_security.h"
 #include "ui/boxes/confirm_box.h"
@@ -707,7 +708,9 @@ object_ptr<Ui::RpWidget> LastSeenPrivacyController::setupBelowWidget(
 		Ui::AddSkip(content);
 		content->add(object_ptr<Ui::SettingsButton>(
 			content,
-			tr::lng_edit_lastseen_subscribe(),
+			Owpengram::RewriteProductNames(
+				&controller->session(),
+				tr::lng_edit_lastseen_subscribe()),
 			st::settingsButtonLightNoIcon
 		))->setClickedCallback([=] {
 			Settings::ShowPremium(controller, u"lastseen"_q);
@@ -1448,7 +1451,9 @@ object_ptr<Ui::RpWidget> VoicesPrivacyController::setupBelowWidget(
 	Ui::AddSkip(content);
 	Settings::AddButtonWithIcon(
 		content,
-		tr::lng_messages_privacy_premium_button(),
+		Owpengram::RewriteProductNames(
+			&controller->session(),
+			tr::lng_messages_privacy_premium_button()),
 		st::messagePrivacySubscribe,
 		{ .icon = &st::menuBlueIconPremium }
 	)->setClickedCallback([=] {
@@ -1457,7 +1462,11 @@ object_ptr<Ui::RpWidget> VoicesPrivacyController::setupBelowWidget(
 			u"voice_restrictions_require_premium"_q);
 	});
 	Ui::AddSkip(content);
-	Ui::AddDividerText(content, tr::lng_messages_privacy_premium_about());
+	Ui::AddDividerText(
+		content,
+		Owpengram::RewriteProductNames(
+			&controller->session(),
+			tr::lng_messages_privacy_premium_about()));
 
 	return result;
 }
@@ -1470,8 +1479,9 @@ Fn<void()> VoicesPrivacyController::premiumClickedCallback(
 	}
 	const auto showToast = [=] {
 		auto link = tr::link(
-			tr::semibold(
-				tr::lng_settings_privacy_premium_link(tr::now)));
+			tr::semibold(Owpengram::RewriteProductNames(
+				&controller->session(),
+				tr::lng_settings_privacy_premium_link(tr::now))));
 		_toastInstance = controller->showToast({
 			.text = tr::lng_settings_privacy_premium(
 				tr::now,
@@ -1671,8 +1681,9 @@ void GiftsAutoSavePrivacyController::ensureAdditionalState(
 	_state->disallowed = globalPrivacy->disallowedGiftTypesCurrent();
 	_state->promo = [=] {
 		_state->disables.fire({});
-		const auto link = tr::bold(
-			tr::lng_settings_generic_subscribe_link(tr::now));
+		const auto link = tr::bold(Owpengram::RewriteProductNames(
+			session,
+			tr::lng_settings_generic_subscribe_link(tr::now)));
 		Settings::ShowPremiumPromoToast(
 			controller->uiShow(),
 			tr::lng_settings_generic_subscribe(

@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_controller.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/text/text_utilities.h"
 #include "ui/widgets/buttons.h"
@@ -167,16 +168,18 @@ void ListController::setupUnlock() {
 		&_peer->session()).similarChannelsPremium();
 	const auto about = Ui::CreateChild<Ui::FlatLabel>(
 		_unlock,
-		(_peer->isBroadcast()
-			? tr::lng_similar_channels_premium_all
-			: tr::lng_similar_bots_premium_all)(
-				lt_count,
-				rpl::single(upto * 1.),
-				lt_link,
-				tr::lng_similar_channels_premium_all_link(
-					tr::bold
-				) | rpl::map(tr::link),
-				tr::rich),
+		Owpengram::RewriteProductNames(
+			&_peer->session(),
+			(_peer->isBroadcast()
+				? tr::lng_similar_channels_premium_all
+				: tr::lng_similar_bots_premium_all)(
+					lt_count,
+					rpl::single(upto * 1.),
+					lt_link,
+					tr::lng_similar_channels_premium_all_link(
+						tr::bold
+					) | rpl::map(tr::link),
+					tr::rich)),
 		st::similarChannelsLockAbout);
 	about->setClickHandlerFilter([=](const auto &...) {
 		const auto window = _controller->parentController();

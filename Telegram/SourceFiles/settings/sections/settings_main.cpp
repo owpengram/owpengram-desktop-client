@@ -44,6 +44,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
 #include "menu/menu_checked_action.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/cloud_password/settings_cloud_password_input.h"
 #include "settings/sections/settings_advanced.h"
 #include "settings/sections/settings_business.h"
@@ -510,7 +511,7 @@ void BuildPremiumSection(SectionBuilder &builder) {
 
 	builder.addPremiumButton({
 		.id = u"main/premium"_q,
-		.title = tr::lng_premium_summary_title(),
+		.title = Owpengram::PremiumNameValue(session),
 		.onClick = [=] {
 			controller->setPremiumRef("settings");
 			showOther(PremiumId());
@@ -521,7 +522,9 @@ void BuildPremiumSection(SectionBuilder &builder) {
 	session->credits().load();
 	builder.addPremiumButton({
 		.id = u"main/credits"_q,
-		.title = tr::lng_settings_credits(),
+		.title = Owpengram::RewriteProductNames(
+			session,
+			tr::lng_settings_credits()),
 		.label = session->credits().balanceValue(
 		) | rpl::map([](CreditsAmount c) {
 			return c

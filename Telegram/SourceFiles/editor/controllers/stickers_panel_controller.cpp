@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/inline_bot_result.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "ui/controls/location_picker.h"
 #include "ui/effects/animation_value.h"
 #include "ui/text/text_utilities.h"
@@ -82,13 +83,15 @@ namespace {
 
 void ShowStoryLinkPremiumToast(std::shared_ptr<ChatHelpers::Show> show) {
 	show->showToast(Ui::Toast::Config{
-		.text = tr::lng_story_link_premium(
-			tr::now,
-			lt_link,
-			Ui::Text::Link(
-				tr::lng_story_period_premium_link(tr::now),
-				u"internal:premium"_q),
-			Ui::Text::WithEntities),
+		.text = Owpengram::RewriteProductNames(
+			&show->session(),
+			tr::lng_story_link_premium(
+				tr::now,
+				lt_link,
+				Ui::Text::Link(
+					tr::lng_story_period_premium_link(tr::now),
+					u"internal:premium"_q),
+				Ui::Text::WithEntities)),
 		.filter = [=](const ClickHandlerPtr &, Qt::MouseButton) {
 			ShowPremiumPreviewToBuy(show, PremiumFeature::Stories);
 			return true;

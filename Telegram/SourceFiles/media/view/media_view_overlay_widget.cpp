@@ -82,6 +82,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/view/media_view_recognition_translation.h"
 #include "media/view/media_view_video_stream.h"
 #include "menu/menu_sponsored.h"
+#include "owpengram/owpengram_product_names.h"
 #include "platform/platform_file_utilities.h"
 #include "platform/platform_overlay_widget.h"
 #include "platform/platform_specific.h"
@@ -1751,13 +1752,15 @@ void OverlayWidget::showPremiumDownloadPromo() {
 		return false;
 	};
 	uiShow()->showToast({
-		.text = tr::lng_stories_save_promo(
-			tr::now,
-			lt_link,
-			tr::link(
-				tr::bold(
-					tr::lng_send_as_premium_required_link(tr::now))),
-			tr::marked),
+		.text = Owpengram::RewriteProductNames(
+			&uiShow()->session(),
+			tr::lng_stories_save_promo(
+				tr::now,
+				lt_link,
+				tr::link(
+					tr::bold(
+						tr::lng_send_as_premium_required_link(tr::now))),
+				tr::marked)),
 		.filter = filter,
 		.adaptive = true,
 		.duration = kStorySavePromoDuration,

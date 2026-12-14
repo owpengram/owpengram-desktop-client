@@ -41,6 +41,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
+#include "owpengram/owpengram_product_names.h"
 #include "payments/payments_checkout_process.h"
 #include "payments/payments_form.h"
 #include "settings/sections/settings_premium.h"
@@ -749,10 +750,12 @@ void AddTable(
 	AddTableRow(
 		table,
 		tr::lng_gift_link_label_gift(),
-		tr::lng_gift_link_gift_premium(
-			lt_duration,
-			GiftDurationValue(current.days) | rpl::map(tr::marked),
-			tr::marked));
+		Owpengram::RewriteProductNames(
+			&show->session(),
+			tr::lng_gift_link_gift_premium(
+				lt_duration,
+				GiftDurationValue(current.days) | rpl::map(tr::marked),
+				tr::marked)));
 	if (!skipReason && current.from) {
 		const auto reason = AddTableRow(
 			table,
@@ -819,7 +822,9 @@ void ShowAlreadyPremiumToast(
 		return false;
 	};
 	*instance = navigation->showToast({
-		.title = tr::lng_gift_link_already_title(tr::now),
+		.title = Owpengram::RewriteProductNames(
+			&navigation->session(),
+			tr::lng_gift_link_already_title(tr::now)),
 		.text = tr::lng_gift_link_already_about(
 			tr::now,
 			lt_date,
@@ -884,10 +889,12 @@ void GiftCodeBox(
 					state->used.value(),
 					tr::lng_gift_link_used_title(),
 					tr::lng_gift_link_title()),
-				.about = rpl::conditional(
-					state->used.value(),
-					tr::lng_gift_link_used_about(tr::rich),
-					tr::lng_gift_link_about(tr::rich)),
+				.about = Owpengram::RewriteProductNames(
+					session,
+					rpl::conditional(
+						state->used.value(),
+						tr::lng_gift_link_used_about(tr::rich),
+						tr::lng_gift_link_about(tr::rich))),
 				.light = true,
 			}));
 
@@ -1011,10 +1018,12 @@ void GiftCodePendingBox(
 				Ui::Premium::TopBarDescriptor{
 					.clickContextOther = clickContext,
 					.title = tr::lng_gift_link_title(),
-					.about = tr::lng_gift_link_pending_about(
-						lt_user,
-						rpl::single(tr::link(resultToName)),
-						tr::rich),
+					.about = Owpengram::RewriteProductNames(
+						&controller->session(),
+						tr::lng_gift_link_pending_about(
+							lt_user,
+							rpl::single(tr::link(resultToName)),
+							tr::rich)),
 					.light = true,
 				}));
 

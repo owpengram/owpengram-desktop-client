@@ -25,6 +25,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "menu/menu_send.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/controls/notify_toggle_button.h"
 #include "ui/controls/warning_tooltip.h"
@@ -275,13 +276,15 @@ void ScheduleBox(
 			Settings::ShowPremiumPromoToast(
 				Main::MakeSessionShow(boxShow, session),
 				ChatHelpers::ResolveWindowDefault(),
-				tr::lng_schedule_repeat_promo(
-					tr::now,
-					lt_link,
-					tr::link(
-						tr::bold(
-							tr::lng_schedule_repeat_promo_link(tr::now))),
-					tr::rich),
+				Owpengram::RewriteProductNames(
+					session,
+					tr::lng_schedule_repeat_promo(
+						tr::now,
+						lt_link,
+						tr::link(
+							tr::bold(
+								tr::lng_schedule_repeat_promo_link(tr::now))),
+						tr::rich)),
 				u"schedule_repeat"_q);
 			return true;
 		};

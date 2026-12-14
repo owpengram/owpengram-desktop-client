@@ -67,6 +67,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lottie/lottie_single_player.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "payments/payments_checkout_process.h"
 #include "payments/payments_form.h"
 #include "payments/payments_non_panel_process.h"
@@ -1752,12 +1753,14 @@ void GiftBox(
 
 		AddBlock(content, window, {
 			.subtitle = tr::lng_gift_premium_subtitle(),
-			.about = tr::lng_gift_premium_about(
-				lt_name,
-				rpl::single(tr::bold(peer->shortName())),
-				lt_features,
-				tr::lng_gift_premium_features(tr::link),
-				tr::marked),
+			.about = Owpengram::RewriteProductNames(
+				&window->session(),
+				tr::lng_gift_premium_about(
+					lt_name,
+					rpl::single(tr::bold(peer->shortName())),
+					lt_features,
+					tr::lng_gift_premium_features(tr::link),
+					tr::marked)),
 			.aboutFilter = premiumClickHandlerFilter,
 			.content = MakePremiumGifts(window, peer),
 		});
@@ -2892,8 +2895,9 @@ void ShowUniqueGiftWearBox(
 				box->closeBox();
 				emojiStatuses->set(peer, id);
 			} else {
-				const auto link = tr::bold(
-					tr::lng_send_as_premium_required_link(tr::now));
+				const auto link = tr::bold(Owpengram::RewriteProductNames(
+					session,
+					tr::lng_send_as_premium_required_link(tr::now)));
 				Settings::ShowPremiumPromoToast(
 					show,
 					tr::lng_gift_wear_subscribe(

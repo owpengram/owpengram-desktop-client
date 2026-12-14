@@ -74,6 +74,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "media/player/media_player_panel.h"
 #include "media/player/media_player_widget.h"
 #include "mtproto/mtproto_dc_options.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "storage/storage_account.h"
 #include "storage/storage_user_photos.h"
@@ -2487,9 +2488,11 @@ void MainWidget::showNonPremiumLimitToast(bool download) {
 		: (_dialogs && _history->isHidden())
 		? ((QWidget*)firstColumn())
 		: ((QWidget*)_history.get());
-	const auto link = download
-		? tr::lng_limit_download_subscribe_link(tr::now)
-		: tr::lng_limit_upload_subscribe_link(tr::now);
+	const auto link = Owpengram::RewriteProductNames(
+		&session(),
+		(download
+			? tr::lng_limit_download_subscribe_link(tr::now)
+			: tr::lng_limit_upload_subscribe_link(tr::now)));
 	const auto better = session().appConfig().get<double>(download
 		? u"upload_premium_speedup_download"_q
 		: u"upload_premium_speedup_upload"_q, 10.);

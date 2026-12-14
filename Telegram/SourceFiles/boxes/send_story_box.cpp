@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "menu/menu_checked_action.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/settings_common.h"
 #include "storage/storage_account.h"
 #include "ui/layers/generic_box.h"
@@ -707,7 +708,9 @@ void Submit(
 	if (HasFormatting(caption)
 		&& session->appConfig().storiesEntitiesPremiumOnly()
 		&& !session->premium()) {
-		show->showToast(tr::lng_story_entities_premium(tr::now));
+		show->showToast(Owpengram::RewriteProductNames(
+			session,
+			tr::lng_story_entities_premium(tr::now)));
 		state->submitted = false;
 		return;
 	}

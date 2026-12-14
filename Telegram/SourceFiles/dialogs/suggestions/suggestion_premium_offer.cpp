@@ -12,6 +12,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "dialogs/ui/dialogs_top_bar_suggestion_content.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/text/text_utilities.h"
 #include "window/window_session_controller.h"
@@ -71,12 +72,16 @@ void Activate(ActivateArgs args) {
 			? tr::lng_dialogs_suggestions_premium_restore_about
 			: tr::lng_dialogs_suggestions_premium_upgrade_about;
 		content->setContent(
-			title(
-				tr::now,
-				lt_text,
-				{ discount.replace(kMinus, QChar()) },
-				tr::bold),
-			description(tr::now, TextWithEntities::Simple));
+			Owpengram::RewriteProductNames(
+				session,
+				title(
+					tr::now,
+					lt_text,
+					{ discount.replace(kMinus, QChar()) },
+					tr::bold)),
+			Owpengram::RewriteProductNames(
+				session,
+				description(tr::now, TextWithEntities::Simple)));
 		content->setClickedCallback([=] {
 			const auto controller = findController();
 			Settings::ShowPremium(controller, "dialogs_hint");

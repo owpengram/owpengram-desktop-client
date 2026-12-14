@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/business/settings_away_message.h"
 #include "settings/business/settings_chat_intro.h"
 #include "settings/business/settings_chat_links.h"
@@ -574,7 +575,7 @@ Business::Business(
 }
 
 rpl::producer<QString> Business::title() {
-	return tr::lng_premium_summary_title();
+	return Owpengram::PremiumNameValue(&controller()->session());
 }
 
 bool Business::hasFlexibleTopBar() const {

@@ -32,6 +32,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium_common.h"
 #include "settings/settings_builder.h"
@@ -681,7 +682,8 @@ private:
 		not_null<Window::SessionController*> controller);
 	void updateAbout(
 		DocumentData *document,
-		const TextWithEntities &about) const;
+		const TextWithEntities &about,
+		not_null<Window::SessionController*> controller) const;
 
 	TopBarWithStickerType _type = TopBarWithStickerType::EmojiStatus;
 	object_ptr<Ui::RpWidget> _content;
@@ -741,7 +743,7 @@ TopBarWithSticker::TopBarWithSticker(
 	.widget = object_ptr<Ui::RpWidget>(this),
 	.text = Ui::Text::String(
 		st::boxTitle.style,
-		tr::lng_premium_summary_title(tr::now)),
+		Owpengram::PremiumName(&controller->session())),
 }) {
 	_starRect = TopBarAbstract::starRect(1., 1.);
 
@@ -782,7 +784,7 @@ TopBarWithSticker::TopBarWithSticker(
 		}
 
 		updateTitle(document, { name }, controller);
-		updateAbout(document, about);
+		updateAbout(document, about, controller);
 
 		auto event = QResizeEvent(size(), size());
 		resizeEvent(&event);
@@ -904,12 +906,13 @@ void TopBarWithSticker::updateTitle(
 	if (_type == TopBarWithStickerType::PremiumGift) {
 		return _title->setMarkedText(name);
 	} else if (!document) {
-		return _title->setMarkedText(
+		return _title->setMarkedText(Owpengram::RewriteProductNames(
+			&controller->session(),
 			tr::lng_premium_summary_user_title(
 				tr::now,
 				lt_user,
 				std::move(name),
-				tr::marked));
+				tr::marked)));
 	}
 	const auto stickerInfo = document->sticker();
 	if (!stickerInfo) {
@@ -968,14 +971,17 @@ void TopBarWithSticker::updateTitle(
 
 void TopBarWithSticker::updateAbout(
 		DocumentData *document,
-		const TextWithEntities &about) const {
-	_about->setMarkedText((_type == TopBarWithStickerType::PremiumGift)
-		? about
-		: (document
-			? tr::lng_premium_emoji_status_about
-			: tr::lng_premium_summary_user_about)(
-				tr::now,
-				tr::rich));
+		const TextWithEntities &about,
+		not_null<Window::SessionController*> controller) const {
+	_about->setMarkedText(Owpengram::RewriteProductNames(
+		&controller->session(),
+		(_type == TopBarWithStickerType::PremiumGift)
+			? about
+			: (document
+				? tr::lng_premium_emoji_status_about
+				: tr::lng_premium_summary_user_about)(
+					tr::now,
+					tr::rich)));
 }
 
 void TopBarWithSticker::setPaused(bool paused) {
@@ -1154,7 +1160,9 @@ void AddSummaryPremium(
 		const auto [button, icon] = AddPremiumSummaryRow(
 			content,
 			std::move(entry.title),
-			std::move(entry.description),
+			Owpengram::RewriteProductNames(
+				&controller->session(),
+				std::move(entry.description)),
 			entry.newBadge);
 
 		const auto section = entry.section;
@@ -1275,7 +1283,7 @@ Premium::Premium(
 }
 
 rpl::producer<QString> Premium::title() {
-	return tr::lng_premium_summary_title();
+	return Owpengram::PremiumNameValue(&controller()->session());
 }
 
 bool Premium::hasFlexibleTopBar() const {
@@ -1326,12 +1334,13 @@ void Premium::setupContent() {
 
 base::weak_qptr<Ui::RpWidget> Premium::createPinnedToTop(
 		not_null<QWidget*> parent) {
+	const auto session = &controller()->session();
 	auto title = controller()->session().premium()
-		? tr::lng_premium_summary_title()
+		? Owpengram::PremiumNameValue(session)
 		: rpl::conditional(
 			Data::AmPremiumValue(&controller()->session()),
 			tr::lng_premium_summary_title_subscribed(),
-			tr::lng_premium_summary_title());
+			Owpengram::PremiumNameValue(session));
 	auto about = [&]() -> rpl::producer<TextWithEntities> {
 		const auto gift = Ref::Gift::Parse(_state->ref);
 		if (gift) {
@@ -1357,6 +1366,7 @@ base::weak_qptr<Ui::RpWidget> Premium::createPinnedToTop(
 			controller()->session().api().premium().statusTextValue(),
 			tr::lng_premium_summary_top_about(tr::rich));
 	}();
+	about = Owpengram::RewriteProductNames(session, std::move(about));
 
 	const auto emojiStatusData = Ref::EmojiStatus::Parse(_state->ref);
 	const auto premiumGiftData = Ref::PremiumGift::Parse(_state->ref);
@@ -1394,10 +1404,12 @@ base::weak_qptr<Ui::RpWidget> Premium::createPinnedToTop(
 				TopBarWithStickerArgs{
 					.stickerValue = rpl::single(premiumGift),
 					.nameValue = tr::lng_gift_premium_title(),
-					.aboutValue = tr::lng_gift_premium_text(
-						lt_count,
-						rpl::single(premiumGiftData.perUserTotal * 1.),
-						tr::rich),
+					.aboutValue = Owpengram::RewriteProductNames(
+						session,
+						tr::lng_gift_premium_text(
+							lt_count,
+							rpl::single(premiumGiftData.perUserTotal * 1.),
+							tr::rich)),
 					.type = TopBarWithStickerType::PremiumGift,
 				},
 				_showFinished.events());
@@ -1654,7 +1666,7 @@ void ShowPremium(
 		const QString &ref) {
 	controller->window().activate();
 	if (!controller->session().premiumPossible()) {
-		controller->show(Box(PremiumUnavailableBox));
+		controller->show(Box(PremiumUnavailableBox, &controller->session()));
 		return;
 	}
 	controller->setPremiumRef(ref);

@@ -118,7 +118,9 @@ void ShowPremiumPreviewToBuy(
 	PremiumFeature section,
 	Fn<void()> hiddenCallback = nullptr);
 
-void PremiumUnavailableBox(not_null<Ui::GenericBox*> box);
+void PremiumUnavailableBox(
+	not_null<Ui::GenericBox*> box,
+	not_null<Main::Session*> session);
 
 [[nodiscard]] object_ptr<Ui::GradientButton> CreateUnlockButton(
 	QWidget *parent,

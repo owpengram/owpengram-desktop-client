@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_memento.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/chat/chat_style.h"
 #include "ui/chat/chat_theme.h"
@@ -69,16 +70,18 @@ using Channels = Api::ChatParticipants::Peers;
 					&channel->session()).similarChannelsPremium();
 				Settings::ShowPremiumPromoToast(
 					strong->uiShow(),
-					tr::lng_similar_channels_premium_all(
-						tr::now,
-						lt_count,
-						upto,
-						lt_link,
-						tr::link(
-							tr::bold(
-								tr::lng_similar_channels_premium_all_link(
-									tr::now))),
-						tr::rich),
+					Owpengram::RewriteProductNames(
+						&channel->session(),
+						tr::lng_similar_channels_premium_all(
+							tr::now,
+							lt_count,
+							upto,
+							lt_link,
+							tr::link(
+								tr::bold(
+									tr::lng_similar_channels_premium_all_link(
+										tr::now))),
+							tr::rich)),
 					u"similar_channels"_q);
 				return;
 			}

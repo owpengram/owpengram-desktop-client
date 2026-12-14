@@ -35,6 +35,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium_common.h"
 #include "settings/settings_builder.h"
@@ -212,7 +213,7 @@ rpl::producer<QString> Credits::title() {
 	if (_creditsType == CreditsType::Ton) {
 		return tr::lng_credits_currency_summary_title();
 	}
-	return tr::lng_credits_summary_title();
+	return Owpengram::StarsNameValue(&controller()->session());
 }
 
 bool Credits::hasFlexibleTopBar() const {

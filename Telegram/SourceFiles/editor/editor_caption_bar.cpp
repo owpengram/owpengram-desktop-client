@@ -27,6 +27,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "menu/menu_checked_action.h"
+#include "owpengram/owpengram_product_names.h"
 #include "ui/controls/emoji_button.h"
 #include "ui/effects/ripple_animation.h"
 #include "ui/text/format_values.h"
@@ -441,15 +442,17 @@ void CaptionBar::showPeriodMenu() {
 void CaptionBar::showPremiumHint(int period) {
 	const auto show = _show;
 	_show->showToast(Ui::Toast::Config{
-		.text = tr::lng_story_period_premium(
-			tr::now,
-			lt_count,
-			period / 3600,
-			lt_link,
-			Ui::Text::Link(
-				tr::lng_story_period_premium_link(tr::now),
-				u"internal:premium"_q),
-			Ui::Text::WithEntities),
+		.text = Owpengram::RewriteProductNames(
+			&show->session(),
+			tr::lng_story_period_premium(
+				tr::now,
+				lt_count,
+				period / 3600,
+				lt_link,
+				Ui::Text::Link(
+					tr::lng_story_period_premium_link(tr::now),
+					u"internal:premium"_q),
+				Ui::Text::WithEntities)),
 		.filter = [=](const ClickHandlerPtr &, Qt::MouseButton) {
 			ShowPremiumPreviewToBuy(show, PremiumFeature::Stories);
 			return true;

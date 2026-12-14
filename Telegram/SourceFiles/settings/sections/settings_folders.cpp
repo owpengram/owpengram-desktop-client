@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_icon.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_main.h"
 #include "settings/sections/settings_premium.h"
 #include "settings/settings_builder.h"
@@ -1106,12 +1107,15 @@ void BuildTagsSection(SectionBuilder &builder, not_null<FoldersState*> state) {
 			rpl::conditional(
 				rpl::duplicate(premium),
 				tr::lng_filters_enable_tags_about(tr::rich),
-				tr::lng_filters_enable_tags_about_premium(
-					lt_link,
-					tr::lng_effect_premium_link() | rpl::map([](QString t) {
-						return tr::link(std::move(t), u"internal:"_q);
-					}),
-					tr::rich)));
+				Owpengram::RewriteProductNames(
+					session,
+					tr::lng_filters_enable_tags_about_premium(
+						lt_link,
+						tr::lng_effect_premium_link(
+						) | rpl::map([](QString t) {
+							return tr::link(std::move(t), u"internal:"_q);
+						}),
+						tr::rich))));
 		about->setClickHandlerFilter([=](const auto &...) {
 			Settings::ShowPremium(ctx.controller, u"folder_tags"_q);
 			return true;

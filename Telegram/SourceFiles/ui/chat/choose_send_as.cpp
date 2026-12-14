@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/session/send_as_peers.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/controls/send_as_button.h"
 #include "ui/text/text_utilities.h"
@@ -241,14 +242,16 @@ void SetupSendAsButton(
 				&& !sendAs->session().premium()) {
 				Settings::ShowPremiumPromoToast(
 					show,
-					tr::lng_send_as_premium_required(
-						tr::now,
-						lt_link,
-						tr::link(
-							tr::bold(
-								tr::lng_send_as_premium_required_link(
-									tr::now))),
-						tr::marked),
+					Owpengram::RewriteProductNames(
+						&sendAs->session(),
+						tr::lng_send_as_premium_required(
+							tr::now,
+							lt_link,
+							tr::link(
+								tr::bold(
+									tr::lng_send_as_premium_required_link(
+										tr::now))),
+							tr::marked)),
 					u"send_as"_q);
 				return false;
 			}

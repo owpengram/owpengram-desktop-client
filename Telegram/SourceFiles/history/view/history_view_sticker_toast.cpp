@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "lottie/lottie_single_player.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/text/text_utilities.h"
 #include "ui/toast/toast.h"
@@ -152,7 +153,9 @@ void StickerToast::showWithTitle(const QString &title) {
 		(toSaved
 			? tr::lng_animated_emoji_saved(tr::now, tr::rich)
 			: isEmoji
-			? tr::lng_animated_emoji_text(tr::now, tr::rich)
+			? Owpengram::RewriteProductNames(
+				&_show->session(),
+				tr::lng_animated_emoji_text(tr::now, tr::rich))
 			: tr::lng_sticker_premium_text(tr::now, tr::rich))
 	);
 	_st = st::historyPremiumToast;

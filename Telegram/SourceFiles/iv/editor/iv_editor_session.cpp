@@ -66,6 +66,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "mainwindow.h"
 #include "menu/menu_send.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "storage/file_upload.h"
 #include "storage/localimageloader.h"
@@ -4757,12 +4758,14 @@ void ShowRichMessagesPremiumToast(std::shared_ptr<ChatHelpers::Show> show) {
 	}
 	const auto session = &show->session();
 	show->showToast({
-		.text = tr::lng_article_premium_required(
-			tr::now,
-			lt_link,
-			tr::link(tr::bold(
-				tr::lng_article_premium_required_link(tr::now))),
-			tr::marked),
+		.text = Owpengram::RewriteProductNames(
+			session,
+			tr::lng_article_premium_required(
+				tr::now,
+				lt_link,
+				tr::link(tr::bold(
+					tr::lng_article_premium_required_link(tr::now))),
+				tr::marked)),
 		.filter = [=](
 				const ClickHandlerPtr &handler,
 				Qt::MouseButton button) {
@@ -4882,10 +4885,12 @@ void OfferRichMessagePremiumChoice(
 		box->addRow(
 			object_ptr<Ui::FlatLabel>(
 				box,
-				tr::lng_article_premium_choice_about(
-					lt_link,
-					tr::lng_article_premium_choice_about_link(tr::bold),
-					tr::marked),
+				Owpengram::RewriteProductNames(
+					session,
+					tr::lng_article_premium_choice_about(
+						lt_link,
+						tr::lng_article_premium_choice_about_link(tr::bold),
+						tr::marked)),
 				st::boxLabel),
 			st::boxRowPadding,
 			style::al_top);

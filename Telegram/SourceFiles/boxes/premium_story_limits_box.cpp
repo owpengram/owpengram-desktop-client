@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_premium_limits.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "ui/effects/premium_bubble.h"
 #include "ui/effects/premium_graphics.h"
 #include "ui/layers/generic_box.h"
@@ -139,7 +140,7 @@ void StoryPostingLimitBox(
 	box->addRow(
 		object_ptr<Ui::FlatLabel>(
 			box,
-			std::move(text),
+			Owpengram::RewriteProductNames(session, std::move(text)),
 			st::boostText),
 		st::boxRowPadding,
 		style::al_top);

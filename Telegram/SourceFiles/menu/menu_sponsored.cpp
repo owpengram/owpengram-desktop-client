@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "ui/boxes/report_box_graphics.h" // AddReportOptionButton.
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_utilities.h"
@@ -189,7 +190,7 @@ void AboutBox(
 		AddAboutEntry(
 			content,
 			tr::lng_sponsored_revenued_info3_title(),
-			(isChannel
+			Owpengram::RewriteProductNames(session, isChannel
 				? tr::lng_sponsored_revenued_info3_description(
 					lt_count,
 					rpl::single(float64(levels)),

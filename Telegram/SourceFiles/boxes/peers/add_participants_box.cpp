@@ -31,6 +31,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "mtproto/mtproto_config.h"
+#include "owpengram/owpengram_product_names.h"
 #include "settings/sections/settings_premium.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/boxes/show_or_premium_box.h"
@@ -261,7 +262,9 @@ void SimpleForbiddenBox(
 		{
 			.parent = container,
 			.computeRef = [] { return u"invite_privacy"_q; },
-			.text = tr::lng_messages_privacy_premium_button(),
+			.text = Owpengram::RewriteProductNames(
+				&peer->session(),
+				tr::lng_messages_privacy_premium_button()),
 			.showPromo = true,
 		});
 	auto button = object_ptr<Ui::GradientButton>::fromRaw(raw);
@@ -506,7 +509,9 @@ void InviteForbiddenController::setComplexCover() {
 				{
 					.parent = container,
 					.computeRef = [] { return u"invite_privacy"_q; },
-					.text = tr::lng_messages_privacy_premium_button(),
+					.text = Owpengram::RewriteProductNames(
+						&_peer->session(),
+						tr::lng_messages_privacy_premium_button()),
 				})),
 				st::inviteForbiddenSubscribePadding);
 

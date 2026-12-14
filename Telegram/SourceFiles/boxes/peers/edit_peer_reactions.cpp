@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/reactions/history_view_reactions_selector.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_product_names.h"
 #include "ui/boxes/boost_box.h"
 #include "ui/layers/generic_box.h"
 #include "ui/text/text_custom_emoji.h"
@@ -937,14 +938,16 @@ void EditAllowedReactionsBox(
 
 		Ui::AddDividerText(
 			inner,
-			tr::lng_manage_peer_reactions_paid_about(
-				lt_link,
-				tr::lng_manage_peer_reactions_paid_link([=](QString text) {
-					return tr::link(
-						text,
-						u"https://telegram.org/tos/stars"_q);
-				}),
-				tr::marked));
+			Owpengram::RewriteProductNames(
+				&args.navigation->parentController()->session(),
+				tr::lng_manage_peer_reactions_paid_about(
+					lt_link,
+					tr::lng_manage_peer_reactions_paid_link([=](QString text) {
+						return tr::link(
+							text,
+							u"https://telegram.org/tos/stars"_q);
+					}),
+					tr::marked)));
 	}
 	const auto collect = [=] {
 		auto result = AllowedReactions();
