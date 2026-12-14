@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/profile/info_profile_phone_menu.h"
 
 #include "data/data_user.h"
+#include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_app_config_values.h"
@@ -118,7 +119,8 @@ bool IsCollectiblePhone(not_null<UserData*> user) {
 	const auto proj = [&](const QString &p) {
 		return phone.startsWith(p);
 	};
-	return ranges::any_of(prefixes, proj);
+	return ranges::any_of(prefixes, proj)
+		&& !IsEmailSignupStandInPhone(user);
 }
 
 void AddPhoneMenu(not_null<Ui::PopupMenu*> menu, not_null<UserData*> user) {

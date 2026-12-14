@@ -308,7 +308,8 @@ void Controller::setupCover() {
 			_box,
 			_window,
 			_user,
-			(_phone.isEmpty()
+			((_phone.isEmpty()
+					|| Info::Profile::IsEmailSignupStandInPhone(_user))
 				? tr::lng_contact_mobile_hidden()
 				: rpl::single(Ui::FormatPhone(_phone)))),
 		style::margins());

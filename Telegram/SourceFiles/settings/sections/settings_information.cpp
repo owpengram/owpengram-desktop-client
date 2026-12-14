@@ -614,11 +614,11 @@ void SetupRows(
 	};
 	const auto phoneButton = AddRow(
 		container,
-		tr::lng_settings_phone_label(),
+		Info::Profile::PhoneLabelValue(self, tr::lng_settings_phone_label()),
 		Info::Profile::PhoneWithSpoilerValue(
 			self,
 			Info::Profile::PhoneValue(self)),
-		tr::lng_profile_copy_phone(tr::now),
+		Info::Profile::CopyPhoneText(self),
 		showChangePhone,
 		{ &st::menuIconPhone },
 		true,
@@ -944,7 +944,7 @@ void SetupAccountsWrap(
 			}),
 			enabled ? &st::menuIconMute : &st::menuIconUnmute);
 
-		addAction(tr::lng_profile_copy_phone(tr::now), [=] {
+		addAction(Info::Profile::CopyPhoneText(session->user()), [=] {
 			Info::Profile::CopyPhoneToClipboard(
 				Info::Profile::PhoneValue(session->user()));
 		}, &st::menuIconCopy);

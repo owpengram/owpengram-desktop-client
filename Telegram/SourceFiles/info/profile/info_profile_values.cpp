@@ -128,30 +128,76 @@ rpl::producer<int32> ColorIdValue(not_null<Data::ForumTopic*> topic) {
 	) | rpl::map([=] { return topic->colorId(); });
 }
 
+// OwpenGram: an account that signed up with an email has a random display
+// number as its phone; its server sends the email in the app config
+// (owpengram_account_email), and that is what the user knows, so the
+// account itself shows the email instead of the number.
+QString OwnAccountEmail(not_null<UserData*> user) {
+	return user->isSelf()
+		? user->session().appConfig().get<QString>(
+			u"owpengram_account_email"_q,
+			QString())
+		: QString();
+}
+
+// OwpenGram: on an email-signup server other people's display numbers are
+// such stand-ins too, meaningless to anyone, so they are not shown at all.
+bool IsEmailSignupStandInPhone(not_null<UserData*> user) {
+	using Strings = std::vector<QString>;
+	const auto &config = user->session().appConfig();
+	if (!config.get<bool>(u"email_signup_enabled"_q, false)) {
+		return false;
+	}
+	const auto prefixes = config.get<Strings>(
+		u"email_signup_phone_prefixes"_q,
+		Strings{ u"888"_q });
+	const auto phone = user->phone();
+	return ranges::any_of(prefixes, [&](const QString &prefix) {
+		return !prefix.isEmpty() && phone.startsWith(prefix);
+	});
+}
+
+QString PhoneText(not_null<UserData*> user) {
+	if (const auto email = OwnAccountEmail(user); !email.isEmpty()) {
+		return email;
+	} else if (IsEmailSignupStandInPhone(user)) {
+		return QString();
+	}
+	return Ui::FormatPhone(user->phone());
+}
+
+rpl::producer<QString> PhoneLabelValue(
+		not_null<UserData*> user,
+		rpl::producer<QString> phoneLabel) {
+	if (!user->isSelf()) {
+		return phoneLabel;
+	}
+	return rpl::combine(
+		std::move(phoneLabel),
+		tr::lng_contact_details_email(),
+		user->session().appConfig().value() | rpl::map([=] {
+			return !OwnAccountEmail(user).isEmpty();
+		})
+	) | rpl::map([](const QString &phone, const QString &email, bool has) {
+		return has ? email : phone;
+	});
+}
+
+QString CopyPhoneText(not_null<UserData*> user) {
+	return OwnAccountEmail(user).isEmpty()
+		? tr::lng_profile_copy_phone(tr::now)
+		: tr::lng_context_copy_email(tr::now);
+}
+
 rpl::producer<TextWithEntities> PhoneValue(not_null<UserData*> user) {
-	// OwpenGram: an account that signed up with an email has a random
-	// display number as its phone; its server sends the email in the app
-	// config (owpengram_account_email), and that is what the user knows, so
-	// show it instead of the number for the account itself.
-	const auto self = user->isSelf();
 	return rpl::merge(
 		Countries::Instance().updated(),
 		user->session().changes().peerFlagsValue(
 			user,
 			UpdateFlag::PhoneNumber) | rpl::to_empty,
-		(self
-			? user->session().appConfig().refreshed()
-			: rpl::never<>() | rpl::type_erased)
+		user->session().appConfig().refreshed()
 	) | rpl::map([=] {
-		if (self) {
-			const auto email = user->session().appConfig().get<QString>(
-				u"owpengram_account_email"_q,
-				QString());
-			if (!email.isEmpty()) {
-				return tr::marked(email);
-			}
-		}
-		return tr::marked(Ui::FormatPhone(user->phone()));
+		return tr::marked(PhoneText(user));
 	});
 }
 
@@ -170,7 +216,11 @@ rpl::producer<TextWithEntities> PhoneOrHiddenValue(not_null<UserData*> user) {
 			const QString &username,
 			const QString &about,
 			const QString &hidden) {
-		if (phone.text.isEmpty() && username.isEmpty() && about.isEmpty()) {
+		if (phone.text.isEmpty() && IsEmailSignupStandInPhone(user)) {
+			return TextWithEntities();
+		} else if (phone.text.isEmpty()
+			&& username.isEmpty()
+			&& about.isEmpty()) {
 			return tr::marked(hidden);
 		} else if (IsCollectiblePhone(user)) {
 			return tr::link(phone, u"internal:collectible_phone/"_q
@@ -200,7 +250,9 @@ rpl::producer<TextWithEntities> PhoneWithSpoilerValue(
 void CopyPhoneToClipboard(rpl::producer<TextWithEntities> phone) {
 	auto text = rpl::variable<TextWithEntities>(
 		std::move(phone)).current().text;
-	text.replace(' ', QString()).replace('-', QString());
+	if (!text.contains('@')) {
+		text.replace(' ', QString()).replace('-', QString());
+	}
 	TextUtilities::SetClipboardText({ text });
 }
 

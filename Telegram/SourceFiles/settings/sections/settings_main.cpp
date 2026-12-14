@@ -175,7 +175,7 @@ Cover::Cover(
 	_name->setContextCopyText(tr::lng_profile_copy_fullname(tr::now));
 
 	_phone->setSelectable(true);
-	_phone->setContextCopyText(tr::lng_profile_copy_phone(tr::now));
+	_phone->setContextCopyText(Info::Profile::CopyPhoneText(_user));
 	const auto hook = [=](Ui::FlatLabel::ContextMenuRequest request) {
 		if (request.selection.empty()) {
 			const auto callback = [=] {
@@ -183,7 +183,7 @@ Cover::Cover(
 					Info::Profile::PhoneValue(_user));
 			};
 			request.menu->addAction(
-				tr::lng_profile_copy_phone(tr::now),
+				Info::Profile::CopyPhoneText(_user),
 				callback,
 				&st::menuIconCopy);
 		} else {

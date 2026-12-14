@@ -230,7 +230,7 @@ void ProcessFullPhoto(
 			.channelLink = (hasChannel
 				? channel->session().createInternalLinkFull(channelUsername)
 				: QString()),
-			.phone = user ? Ui::FormatPhone(user->phone()) : QString(),
+			.phone = user ? Info::Profile::PhoneText(user) : QString(),
 			.link = ((user || username.isEmpty())
 				? QString()
 				: peer->session().createInternalLinkFull(username)),

@@ -1692,9 +1692,9 @@ BlockPart DetailsFiller::makeInfo() {
 		}
 
 		const auto phoneLine = addInfoOneLine(
-			tr::lng_info_mobile_label(),
+			PhoneLabelValue(user, tr::lng_info_mobile_label()),
 			PhoneWithSpoilerValue(user, PhoneOrHiddenValue(user)),
-			tr::lng_profile_copy_phone(tr::now),
+			CopyPhoneText(user),
 			st::infoProfileLabeledPadding,
 			st::popupMenuWithIcons);
 		{
@@ -1705,7 +1705,7 @@ BlockPart DetailsFiller::makeInfo() {
 						CopyPhoneToClipboard(PhoneOrHiddenValue(user));
 					};
 					request.menu->addAction(
-						tr::lng_profile_copy_phone(tr::now),
+						CopyPhoneText(user),
 						callback,
 						&st::menuIconCopy);
 				} else {
