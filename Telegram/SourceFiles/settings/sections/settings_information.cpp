@@ -115,9 +115,11 @@ private:
 	rpl::variable<QString> _text;
 	rpl::event_stream<int> _unreadWidth;
 	rpl::event_stream<int> _premiumWidth;
+	rpl::event_stream<int> _verifiedWidth;
 
 	QPointer<Ui::RpWidget> _unread;
 	Info::Profile::Badge _badge;
+	Info::Profile::Badge _verified;
 
 };
 
@@ -136,9 +138,18 @@ ComposedBadge::ComposedBadge(
 		session,
 		Info::Profile::BadgeContentForPeer(session->user()),
 		nullptr,
-		std::move(animationPaused),
+		animationPaused,
 		kPlayStatusLimit,
-		Info::Profile::BadgeType::Premium) {
+		Info::Profile::BadgeType::Premium)
+, _verified(
+		this,
+		st::settingsInfoPeerBadge,
+		session,
+		Info::Profile::VerifiedContentForPeer(session->user()),
+		nullptr,
+		std::move(animationPaused),
+		0,
+		Info::Profile::BadgeType::Verified) {
 	if (hasUnread) {
 		_unread = Badge::CreateUnread(this, rpl::single(
 			rpl::empty
@@ -169,6 +180,16 @@ ComposedBadge::ComposedBadge(
 		}
 	}, lifetime());
 
+	_verified.updated(
+	) | rpl::on_next([=] {
+		if (const auto button = _verified.widget()) {
+			button->widthValue(
+			) | rpl::start_to_stream(_verifiedWidth, button->lifetime());
+		} else {
+			_verifiedWidth.fire(0);
+		}
+	}, lifetime());
+
 	const auto mute = Ui::CreateChild<Ui::RpWidget>(this);
 	mute->resize(st::settingsAccountNotificationsMuted.size());
 	mute->setAttribute(Qt::WA_TransparentForMouseEvents);
@@ -191,17 +212,22 @@ ComposedBadge::ComposedBadge(
 		_premiumWidth.events_starting_with(_badge.widget()
 			? _badge.widget()->width()
 			: 0),
+		_verifiedWidth.events_starting_with(_verified.widget()
+			? _verified.widget()->width()
+			: 0),
 		std::move(showMute),
 		std::move(textWidth),
 		button->sizeValue()
 	) | rpl::on_next([=](
 			int unreadWidth,
-			int premiumWidth,
+			int statusWidth,
+			int verifiedWidth,
 			bool showMute,
 			int textWidth,
 			const QSize &buttonSize) {
 		const auto &st = button->st();
 		const auto skip = st.style.font->spacew;
+		const auto premiumWidth = statusWidth + verifiedWidth;
 		const auto textRightPosition = st.padding.left()
 			+ textWidth
 			+ skip;
@@ -224,6 +250,10 @@ ComposedBadge::ComposedBadge(
 		mute->moveToLeft(muteLeft, (height() - mute->height()) / 2);
 		_badge.move(
 			0,
+			st.padding.top(),
+			buttonSize.height() - st.padding.top());
+		_verified.move(
+			statusWidth,
 			st.padding.top(),
 			buttonSize.height() - st.padding.top());
 		if (_unread) {
