@@ -582,6 +582,9 @@ object_ptr<Ui::RpWidget> PhoneNumberPrivacyController::setupMiddleWidget(
 		not_null<Window::SessionController*> controller,
 		not_null<QWidget*> parent,
 		rpl::producer<Option> optionValue) {
+	if (_email) {
+		return { nullptr };
+	}
 	const auto key = UserPrivacy::Key::AddedByPhone;
 	controller->session().api().userPrivacy().reload(key);
 
@@ -595,9 +598,7 @@ object_ptr<Ui::RpWidget> PhoneNumberPrivacyController::setupMiddleWidget(
 	Ui::AddSkip(container);
 	Ui::AddSubsectionTitle(
 		container,
-		(_email
-			? tr::lng_owpengram_privacy_find_by_email()
-			: tr::lng_edit_privacy_phone_number_find()));
+		tr::lng_edit_privacy_phone_number_find());
 	const auto group = std::make_shared<Ui::RadioenumGroup<Option>>();
 	group->setChangedCallback([=](Option value) {
 		_addedByPhone = value;
@@ -621,16 +622,10 @@ object_ptr<Ui::RpWidget> PhoneNumberPrivacyController::setupMiddleWidget(
 	Ui::AddDivider(container);
 
 	using namespace rpl::mappers;
-	if (_email) {
-		// OwpenGram: finding by email is checked on its own on the server,
-		// whoever may see the email, so the choice is always offered.
-		widget->toggle(true, anim::type::instant);
-	} else {
-		widget->toggleOn(_phoneNumberOption.value(
-		) | rpl::map(
-			_1 == Option::Nobody
-		));
-	}
+	widget->toggleOn(_phoneNumberOption.value(
+	) | rpl::map(
+		_1 == Option::Nobody
+	));
 
 	_saveAdditional = [=] {
 		controller->session().api().userPrivacy().save(
