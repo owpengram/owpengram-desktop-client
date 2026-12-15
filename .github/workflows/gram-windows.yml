@@ -47,18 +47,71 @@ jobs:
           git submodule update --init --recursive --depth 1 --jobs 4
           if ($LASTEXITCODE) { throw "Submodule checkout failed" }
           Get-PSDrive -PSProvider FileSystem
-      - name: Build Release with the repository's Windows script
+      - name: Restore Windows dependencies
+        id: libs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.OG_ROOT }}/Libraries/win64
+            !${{ env.OG_ROOT }}/Libraries/win64/**/.git
+            !${{ env.OG_ROOT }}/Libraries/win64/**/*.obj
+            !${{ env.OG_ROOT }}/Libraries/win64/**/*.pdb
+            !${{ env.OG_ROOT }}/Libraries/win64/tdesktop_rust/target
+            !${{ env.OG_ROOT }}/Libraries/win64/qt_*
+          key: gram-win64-v143-qt6112-serde230-v1
+      - name: Adapt Windows dependency recipes
+        if: steps.libs.outputs.cache-hit != 'true'
+        shell: python
+        run: |
+          import os, pathlib
+          root = pathlib.Path(os.environ['OG_ROOT']) / 'desktop'
+          src = root / 'Telegram/build/prepare/prepare.py'
+          recipe = src.read_text(encoding='utf-8')
+          def change(old, new):
+              global recipe
+              assert recipe.count(old) == 1, old
+              recipe = recipe.replace(old, new)
+          change('powershell -Command "Expand-Archive ./jom.zip"',
+                 'mkdir jom\n    tar.exe -xf jom.zip -C jom\n    if not exist jom/jom.exe exit /b 1')
+          # The pinned engine requires a yanked serde release.
+          hook = 'git apply ../patches/wallet-engine.patch'
+          change(hook, hook + '\nwin:\n    python -c "from pathlib import Path; p=Path(\'Cargo.toml\'); s=p.read_text(); assert \'=1.0.229\' in s; p.write_text(s.replace(\'=1.0.229\', \'=1.0.230\'))"')
+          # Prepare the Rust bindings before the expensive Qt build.
+          change('    count = len(stages)', '''    early = ['patches', 'msys64', 'rust', 'tlottie', 'wallet-engine', 'tdesktop_rust']
+              stages.sort(key=lambda s: early.index(s['name']) if s['name'] in early else len(early))
+              count = len(stages)''')
+          compile(recipe, str(src), 'exec')
+          src.write_text(recipe, encoding='utf-8')
+      - name: Compile libraries including Qt and wallet-engine
+        if: steps.libs.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          cd /d "%OG_ROOT%\desktop"
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          if errorlevel 1 exit /b 1
+          set "PKG_CONFIG_PATH=/d/og/Libraries/win64/local/lib/pkgconfig"
+          mkdir logs
+          call Telegram\build\prepare\win.bat silent > logs\dependencies.log 2>&1
+          if errorlevel 1 exit /b 1
+      - name: Cache compiled dependencies before building Desktop
+        if: steps.libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.OG_ROOT }}/Libraries/win64
+            !${{ env.OG_ROOT }}/Libraries/win64/**/.git
+            !${{ env.OG_ROOT }}/Libraries/win64/**/*.obj
+            !${{ env.OG_ROOT }}/Libraries/win64/**/*.pdb
+            !${{ env.OG_ROOT }}/Libraries/win64/tdesktop_rust/target
+            !${{ env.OG_ROOT }}/Libraries/win64/qt_*
+          key: ${{ steps.libs.outputs.cache-primary-key }}
+      - name: Build Windows x64 Release
         shell: pwsh
         run: |
           Set-Location "$env:OG_ROOT\desktop"
-          # Windows PowerShell 5 can inherit the incompatible PS7 Archive module.
-          $prepare = 'Telegram/build/prepare/prepare.py'
-          $recipe = Get-Content -Raw $prepare
-          $extract = 'powershell -Command "Expand-Archive ./jom.zip"'
-          if (!$recipe.Contains($extract)) { throw 'Review the updated jom recipe' }
-          $recipe.Replace($extract, "mkdir jom`n    tar.exe -xf jom.zip -C jom`n    if not exist jom/jom.exe exit /b 1") |
-            Set-Content -Encoding utf8 -NoNewline $prepare
-          & .\scripts\build-windows.ps1 -Configuration Release -NoMonitor
+          & .\scripts\build-windows.ps1 -Configuration Release -NoMonitor |
+            Where-Object { $_ -match 'error|failed|still running|^\[|EXE:' } |
+            ForEach-Object { $_ -replace '\b[0-9a-fA-F]{32}\b','***' }
       - name: Package executable and checksum
         shell: pwsh
         run: |
@@ -84,5 +137,5 @@ jobs:
         run: |
           if ($env:OG_ROOT) {
             Get-ChildItem "$env:OG_ROOT\desktop\logs\*.log" -ErrorAction SilentlyContinue |
-              ForEach-Object { Get-Content $_ -Tail 80 | ForEach-Object { $_ -replace '\b[0-9a-fA-F]{32}\b','***' } }
+              ForEach-Object { Select-String -Path $_.FullName -Pattern 'error [A-Z]+[0-9]+|fatal:|error:|failed:|CMake Error|not recognized|not find|not found|denied' | Select-Object -Last 35 | ForEach-Object { $_.Line -replace '[a-fA-F0-9]{32}','***' }; Get-Content $_ -Tail 120 | ForEach-Object { $_ -replace '\b[0-9a-fA-F]{32}\b','***' } }
           }
