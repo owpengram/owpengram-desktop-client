@@ -1,0 +1,81 @@
+name: OwpenGram Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/internal-gram]
+    paths:
+      - '.github/workflows/gram-windows.yml'
+      - 'Telegram/**'
+      - 'scripts/build-windows.ps1'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gram-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    env:
+      OWPENGRAM_BUILD: '0'
+      OWPENGRAM_BUILD_MONITOR: '0'
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: desktop
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Prepare short Windows paths and submodules
+        shell: pwsh
+        run: |
+          $root = Join-Path (Split-Path -Qualifier $env:GITHUB_WORKSPACE) '\og'
+          New-Item -ItemType Directory -Path "$root\Libraries","$root\ThirdParty" | Out-Null
+          Move-Item -LiteralPath "$env:GITHUB_WORKSPACE\desktop" -Destination "$root\desktop"
+          "OG_ROOT=$root" >> $env:GITHUB_ENV
+          Set-Location "$root\desktop"
+          git config --global core.longpaths true
+          git config --global user.name "OwpenGram CI"
+          git config --global user.email "ci@users.noreply.github.com"
+          git submodule update --init --recursive --depth 1 --jobs 4
+          if ($LASTEXITCODE) { throw "Submodule checkout failed" }
+          Get-PSDrive -PSProvider FileSystem
+      - name: Build Release with the repository's Windows script
+        shell: pwsh
+        run: |
+          Set-Location "$env:OG_ROOT\desktop"
+          & .\scripts\build-windows.ps1 -Configuration Release -NoMonitor
+      - name: Package executable and checksum
+        shell: pwsh
+        run: |
+          $dir = "$env:OG_ROOT\desktop\out\Release"
+          $exe = @("OwpenGram.exe", "Telegram.exe") | ForEach-Object { Join-Path $dir $_ } |
+            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (!$exe) { throw "No release executable found" }
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Copy-Item -LiteralPath $exe -Destination dist\OwpenGram.exe
+          $hash = (Get-FileHash dist\OwpenGram.exe -Algorithm SHA256).Hash
+          "$hash  OwpenGram.exe" | Set-Content dist\SHA256SUMS.txt -Encoding ascii
+          "Commit $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "SHA256 $hash" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OwpenGram-GRAM-Windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Report build errors
+        if: failure()
+        shell: pwsh
+        run: |
+          if ($env:OG_ROOT) {
+            Get-ChildItem "$env:OG_ROOT\desktop\logs\*.log" -ErrorAction SilentlyContinue |
+              ForEach-Object { Get-Content $_ -Tail 80 | ForEach-Object { $_ -replace '\b[0-9a-fA-F]{32}\b','***' } }
+          }
