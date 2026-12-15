@@ -60,7 +60,6 @@ jobs:
             !${{ env.OG_ROOT }}/Libraries/win64/qt_*
           key: gram-win64-v143-qt6112-serde230-v1
       - name: Adapt Windows dependency recipes
-        if: steps.libs.outputs.cache-hit != 'true'
         shell: python
         run: |
           import os, pathlib
@@ -82,6 +81,17 @@ jobs:
               count = len(stages)''')
           compile(recipe, str(src), 'exec')
           src.write_text(recipe, encoding='utf-8')
+      - name: Recreate build tools outside the library cache
+        if: steps.libs.outputs.cache-hit == 'true'
+        shell: cmd
+        run: |
+          cd /d "%OG_ROOT%\desktop"
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          if errorlevel 1 exit /b 1
+          mkdir logs
+          call Telegram\build\prepare\win.bat silent msys64 python NuGet jom rust > logs\tools.log 2>&1
+          if errorlevel 1 exit /b 1
+          "%OG_ROOT%\ThirdParty\python\Scripts\python.exe" --version
       - name: Compile libraries including Qt and wallet-engine
         if: steps.libs.outputs.cache-hit != 'true'
         shell: cmd
