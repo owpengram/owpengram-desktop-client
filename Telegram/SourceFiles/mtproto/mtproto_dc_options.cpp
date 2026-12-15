@@ -268,11 +268,11 @@ void DcOptions::setPublicKeysFromPem(const QString &pem) {
 }
 
 bool DcOptions::usesTelegramPublicKeys() const {
-	const auto telegram = [&] {
+	// Parsed once: this is now asked on every connection refresh and by
+	// connection-state UI (Instance::canUseMtprotoProxy), not only for
+	// the api_id at initConnection time.
+	const auto parse = [](const auto &list) {
 		auto result = base::flat_set<uint64>();
-		const auto list = (_environment == Environment::Test)
-			? gsl::make_span(kTelegramTestPublicRSAKeys)
-			: gsl::make_span(kTelegramPublicRSAKeys);
 		for (const auto key : list) {
 			const auto parsed = RSAPublicKey(
 				bytes::make_span(key, strlen(key)));
@@ -281,7 +281,14 @@ bool DcOptions::usesTelegramPublicKeys() const {
 			}
 		}
 		return result;
-	}();
+	};
+	static const auto production = parse(
+		gsl::make_span(kTelegramPublicRSAKeys));
+	static const auto test = parse(
+		gsl::make_span(kTelegramTestPublicRSAKeys));
+	const auto &telegram = (_environment == Environment::Test)
+		? test
+		: production;
 	ReadLocker lock(this);
 	if (_publicKeys.empty()) {
 		return false;

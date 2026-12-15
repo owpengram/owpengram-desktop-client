@@ -121,13 +121,25 @@ void Account::watchProxyChanges() {
 				? std::make_pair(proxy.host, proxy.port)
 				: std::make_pair(QString(), uint32(0));
 		};
-		if (_mtp) {
+		// OwpenGram: an instance off Telegram skips MTProto proxies and
+		// keeps its direct connection when only such a proxy changed.
+		const auto used = [&](
+				not_null<MTP::Instance*> mtp,
+				const MTP::ProxyData &proxy) {
+			return mtp->canUseProxy(proxy) ? proxy : MTP::ProxyData();
+		};
+		const auto affects = [&](not_null<MTP::Instance*> mtp) {
+			return mtp->canUseMtprotoProxy()
+				|| (used(mtp, change.was) != used(mtp, change.now));
+		};
+		if (_mtp && affects(_mtp.get())) {
 			_mtp->restart();
-			if (key(change.was) != key(change.now)) {
+			if (key(used(_mtp.get(), change.was))
+				!= key(used(_mtp.get(), change.now))) {
 				_mtp->reInitConnection(_mtp->mainDcId());
 			}
 		}
-		if (_mtpForKeysDestroy) {
+		if (_mtpForKeysDestroy && affects(_mtpForKeysDestroy.get())) {
 			_mtpForKeysDestroy->restart();
 		}
 	}, _lifetime);

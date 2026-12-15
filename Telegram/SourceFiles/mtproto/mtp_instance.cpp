@@ -380,7 +380,8 @@ Instance::Private::Private(
 	_proxySettings.connectionTypeChanges(
 	) | rpl::on_next([=] {
 		if (_configLoader) {
-			_configLoader->setProxyEnabled(_proxySettings.isEnabled());
+			// OwpenGram: whether THIS instance goes through the proxy.
+			_configLoader->setProxyEnabled(_instance->proxyEnabled());
 		}
 	}, _lifetime);
 }
@@ -534,7 +535,7 @@ void Instance::Private::requestConfig() {
 		[=](const Error &error, const Response &) {
 			return configLoadFail(error);
 		},
-		_proxySettings.isEnabled());
+		_instance->proxyEnabled());
 	_configLoader->load();
 }
 
@@ -2238,6 +2239,28 @@ QString Instance::apiHash() const {
 	return dcOptions().usesTelegramPublicKeys()
 		? QString::fromLatin1(ApiHash)
 		: QString::fromLatin1(kSelfHostedApiHash);
+}
+
+bool Instance::canUseMtprotoProxy() const {
+	return dcOptions().usesTelegramPublicKeys();
+}
+
+bool Instance::canUseProxy(const ProxyData &proxy) const {
+	const auto mtprotoProxy = (proxy.type == ProxyData::Type::Mtproto)
+		|| (proxy.type == ProxyData::Type::Web);
+	return !mtprotoProxy || canUseMtprotoProxy();
+}
+
+ProxyData Instance::currentProxy() const {
+	const auto &settings = Core::App().settings().proxy();
+	return (settings.isEnabled() && canUseProxy(settings.selected()))
+		? settings.selected()
+		: ProxyData();
+}
+
+bool Instance::proxyEnabled() const {
+	const auto &settings = Core::App().settings().proxy();
+	return settings.isEnabled() && canUseProxy(settings.selected());
 }
 
 Environment Instance::environment() const {

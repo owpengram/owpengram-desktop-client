@@ -85,6 +85,21 @@ public:
 	// so a self-hosted server can't collect and reuse them.
 	[[nodiscard]] int32 apiId() const;
 	[[nodiscard]] QString apiHash() const;
+
+	// OwpenGram: an MTProto proxy (type Mtproto or Web) forwards by dc_id
+	// to Telegram's data centers. Only an instance on Telegram (the same
+	// check as apiId() above) may use one: on any other server it would
+	// carry this account's auth key to Telegram and never connect, so such
+	// an instance goes direct instead. SOCKS5 and HTTP proxies only tunnel
+	// TCP and stay usable by every instance.
+	[[nodiscard]] bool canUseMtprotoProxy() const;
+	[[nodiscard]] bool canUseProxy(const ProxyData &proxy) const;
+
+	// Main thread. The global proxy as this instance actually uses it:
+	// the selected one while it's enabled and canUseProxy(), else none.
+	[[nodiscard]] ProxyData currentProxy() const;
+	[[nodiscard]] bool proxyEnabled() const;
+
 	[[nodiscard]] Environment environment() const;
 	[[nodiscard]] bool isTestMode() const;
 	[[nodiscard]] QString deviceModel() const;

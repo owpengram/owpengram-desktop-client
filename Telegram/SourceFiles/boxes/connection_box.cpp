@@ -1438,7 +1438,10 @@ void ProxiesBox::setupContent() {
 			inner,
 			object_ptr<Ui::FlatLabel>(
 				inner,
-				tr::lng_proxy_about(tr::now),
+				(tr::lng_proxy_about(tr::now)
+					+ u"\n\n"_q
+					+ tr::lng_owpengram_proxy_mtproto_telegram_only(
+						tr::now)),
 				st::boxDividerLabel),
 			st::proxyAboutPadding),
 		style::margins(0, 0, 0, st::proxyRowPadding.top()));
@@ -2968,6 +2971,8 @@ void ProxiesBoxController::updateView(const Item &item) {
 				return ItemState::Connecting;
 			}
 			Unexpected("Web proxy transport state.");
+		} else if (!_account->mtp().canUseProxy(item.data)) {
+			return item.state;
 		} else if (_account->mtp().dcstate() == MTP::ConnectedState) {
 			return ItemState::Online;
 		}
