@@ -181,8 +181,11 @@ UserData::~UserData() = default;
 bool UserData::canShareThisContact() const {
 	if (Info::Profile::IsEmailIdentityServer(&session())) {
 		// OwpenGram: on an email server a contact is shared by its email
-		// (a vCard with EMAIL), so only people whose email we see qualify.
-		return !isSelf() && !Core::EmailFromEncodedPhone(_phone).isEmpty();
+		// (a vCard with EMAIL). Contacts whose email is private keep the
+		// action too, so it doesn't vanish: it explains there is nothing
+		// to share (PeerMenuShareContactBox).
+		return !isSelf()
+			&& (isContact() || !Core::EmailFromEncodedPhone(_phone).isEmpty());
 	}
 	return canShareThisContactFast()
 		|| !owner().findContactPhone(peerToUser(id)).isEmpty();

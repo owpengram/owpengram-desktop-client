@@ -591,7 +591,7 @@ bool CanReportBot(not_null<UserData*> user) {
 rpl::producer<bool> CanShareContactValue(not_null<UserData*> user) {
 	return user->session().changes().peerFlagsValue(
 		user,
-		UpdateFlag::CanShareContact
+		UpdateFlag::CanShareContact | UpdateFlag::IsContact
 	) | rpl::map([=] {
 		return user->canShareThisContact();
 	});
