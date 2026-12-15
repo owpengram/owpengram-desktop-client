@@ -51,6 +51,13 @@ jobs:
         shell: pwsh
         run: |
           Set-Location "$env:OG_ROOT\desktop"
+          # Windows PowerShell 5 can inherit the incompatible PS7 Archive module.
+          $prepare = 'Telegram/build/prepare/prepare.py'
+          $recipe = Get-Content -Raw $prepare
+          $extract = 'powershell -Command "Expand-Archive ./jom.zip"'
+          if (!$recipe.Contains($extract)) { throw 'Review the updated jom recipe' }
+          $recipe.Replace($extract, "mkdir jom`n    tar.exe -xf jom.zip -C jom`n    if not exist jom/jom.exe exit /b 1") |
+            Set-Content -Encoding utf8 -NoNewline $prepare
           & .\scripts\build-windows.ps1 -Configuration Release -NoMonitor
       - name: Package executable and checksum
         shell: pwsh
