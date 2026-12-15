@@ -14,7 +14,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/unixtime.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
-#include "core/email_signup_phone.h"
 #include "data/data_changes.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
@@ -1122,16 +1121,6 @@ bool PeerData::changeColorProfile(
 	return changed1 || changed2 || changed3;
 }
 
-void PeerData::refreshNameIndex() {
-	if (_nameVersion <= 1) {
-		// The first setName() fills the index anyway.
-		return;
-	}
-	auto oldFirstLetters = nameFirstLetters();
-	fillNames();
-	session().changes().nameUpdated(this, std::move(oldFirstLetters));
-}
-
 void PeerData::fillNames() {
 	_nameWords.clear();
 	_nameFirstLetters.clear();
@@ -1153,9 +1142,6 @@ void PeerData::fillNames() {
 			appendToIndex(user->nameOrPhone);
 		}
 		appendToIndex(user->username());
-		// OwpenGram: on email servers a peer's email arrives encoded in
-		// user.phone and is searchable like Telegram's saved number.
-		appendToIndex(Core::EmailFromEncodedPhone(user->phone()));
 		if (isSelf()) {
 			const auto english = u"Saved messages"_q;
 			const auto localized = tr::lng_saved_messages(tr::now);

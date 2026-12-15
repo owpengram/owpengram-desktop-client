@@ -1691,44 +1691,12 @@ BlockPart DetailsFiller::makeInfo() {
 				user->session().supportHelper().infoTextValue(user));
 		}
 
-		// OwpenGram: on an email server a peer's row is "Email"; a click
-		// copies the address, nothing dials or formats it as a number.
-		const auto emailLink = [=](TextWithEntities text) {
-			if (!user->isSelf()
-				&& text.entities.empty()
-				&& !text.text.isEmpty()
-				&& (text.text == PeerEmail(user))) {
-				return tr::link(text, u"mailto:"_q + text.text);
-			}
-			return text;
-		};
 		const auto phoneLine = addInfoOneLine(
-			PhoneLabelValue(user, tr::lng_info_mobile_label()),
-			PhoneWithSpoilerValue(
-				user,
-				PhoneOrHiddenValue(user) | rpl::map(emailLink)),
-			CopyPhoneText(user),
+			tr::lng_info_mobile_label(),
+			PhoneWithSpoilerValue(user, PhoneOrHiddenValue(user)),
+			tr::lng_profile_copy_phone(tr::now),
 			st::infoProfileLabeledPadding,
 			st::popupMenuWithIcons);
-		if (!user->isSelf()) {
-			PhoneOrHiddenValue(
-				user
-			) | rpl::map(
-				emailLink
-			) | rpl::on_next([=, label = phoneLine.text](
-					const TextWithEntities &text) {
-				if (text.entities.empty()) {
-					return;
-				}
-				const auto email = text.text;
-				label->setLink(1, std::make_shared<LambdaClickHandler>([=] {
-					TextUtilities::SetClipboardText({ email });
-					if (const auto strong = weak.get()) {
-						strong->showToast(tr::lng_text_copied(tr::now));
-					}
-				}));
-			}, phoneLine.text->lifetime());
-		}
 		{
 			const auto phoneLabel = phoneLine.text;
 			const auto hook = [=](Ui::FlatLabel::ContextMenuRequest request) {
@@ -1737,7 +1705,7 @@ BlockPart DetailsFiller::makeInfo() {
 						CopyPhoneToClipboard(PhoneOrHiddenValue(user));
 					};
 					request.menu->addAction(
-						CopyPhoneText(user),
+						tr::lng_profile_copy_phone(tr::now),
 						callback,
 						&st::menuIconCopy);
 				} else {

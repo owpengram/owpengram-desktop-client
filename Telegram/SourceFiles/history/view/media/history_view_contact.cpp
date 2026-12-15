@@ -8,7 +8,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/media/history_view_contact.h"
 
 #include "boxes/add_contact_box.h"
-#include "boxes/peers/edit_contact_box.h"
 #include "core/click_handler_types.h" // ClickHandlerContext
 #include "data/data_media_types.h"
 #include "data/data_session.h"
@@ -19,7 +18,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/view/history_view_reply.h"
 #include "history/history.h"
 #include "history/history_item_components.h"
-#include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "ui/chat/chat_style.h"
@@ -73,8 +71,7 @@ ClickHandlerPtr SendMessageClickHandler(not_null<PeerData*> peer) {
 		}
 	});
 	if (const auto user = peer->asUser()) {
-		clickHandlerPtr->setDragText((user->phone().isEmpty()
-				|| Info::Profile::IsEmailSignupStandInPhone(user))
+		clickHandlerPtr->setDragText(user->phone().isEmpty()
 			? peer->name()
 			: Ui::FormatPhone(user->phone()));
 	}
@@ -99,16 +96,6 @@ ClickHandlerPtr AddContactClickHandler(not_null<HistoryItem*> item) {
 				return;
 			}
 			if (const auto contact = sharedContact()) {
-				if (Info::Profile::IsEmailIdentityServer(session)) {
-					const auto user = contact->userId
-						? session->data().userLoaded(contact->userId)
-						: nullptr;
-					if (user) {
-						controller->show(
-							Box(EditContactBox, controller, user));
-					}
-					return;
-				}
 				controller->show(Box<AddContactBox>(
 					session,
 					contact->firstName,
@@ -118,11 +105,7 @@ ClickHandlerPtr AddContactClickHandler(not_null<HistoryItem*> item) {
 		}
 	});
 	if (const auto contact = sharedContact()) {
-		clickHandlerPtr->setDragText(
-			(contact->phoneNumber.isEmpty()
-				|| Info::Profile::IsEmailIdentityServer(session))
-			? langFullName(contact->firstName, contact->lastName)
-			: Ui::FormatPhone(contact->phoneNumber));
+		clickHandlerPtr->setDragText(Ui::FormatPhone(contact->phoneNumber));
 	}
 	return clickHandlerPtr;
 }
@@ -248,7 +231,6 @@ void AddShareButton(
 			? controller->session().data().message(id)
 			: nullptr;
 		if (!item
-			|| Info::Profile::IsEmailIdentityServer(&controller->session())
 			|| !item->allowsForward()
 			|| CopyRestrictionTypeFor(item->history()->peer, item)
 				!= CopyRestrictionType::None) {
@@ -281,12 +263,7 @@ Contact::Contact(
 , _st(st::historyPagePreview)
 , _pixh(st::contactsPhotoSize)
 , _userId(data.userId) {
-	const auto session = &history()->session();
-	auto items = Data::SharedContact::ParseVcard(data.vcard);
-	items.erase(ranges::remove_if(items, [&](const auto &item) {
-		return IsPhone(item.type)
-			&& Info::Profile::IsEmailSignupStandInPhone(session, item.value);
-	}), end(items));
+	const auto items = Data::SharedContact::ParseVcard(data.vcard);
 	_vcardBoxFactory = VcardBoxFactory(items);
 	history()->owner().registerContactView(data.userId, parent);
 
@@ -305,9 +282,7 @@ Contact::Contact(
 			}
 		}
 		const auto &key = digits.isEmpty() ? number : digits;
-		if (!number.isEmpty()
-			&& !Info::Profile::IsEmailSignupStandInPhone(session, digits)
-			&& seen.emplace(key).second) {
+		if (!number.isEmpty() && seen.emplace(key).second) {
 			_phoneLines.emplace_back().setText(
 				st::webPageDescriptionStyle,
 				Ui::FormatPhone(number),
@@ -320,20 +295,6 @@ Contact::Contact(
 		}
 	}
 	addPhone(data.phoneNumber);
-	if (Info::Profile::IsEmailIdentityServer(session)) {
-		using Type = Data::SharedContact::VcardItemType;
-		for (const auto &item : items) {
-			const auto email = item.value.trimmed();
-			if (item.type == Type::Email
-				&& !email.isEmpty()
-				&& seen.emplace(email.toLower()).second) {
-				_phoneLines.emplace_back().setText(
-					st::webPageDescriptionStyle,
-					email,
-					Ui::WebpageTextTitleOptions());
-			}
-		}
-	}
 }
 
 Contact::~Contact() {

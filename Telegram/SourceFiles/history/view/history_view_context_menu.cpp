@@ -71,7 +71,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history_item_text.h"
 #include "info/statistics/info_statistics_widget.h"
 #include "info/info_memento.h"
-#include "info/profile/info_profile_values.h"
 #include "iv/editor/iv_editor_session.h"
 #include "iv/iv_rich_message_html_export.h"
 #include "lang/lang_keys.h"
@@ -1951,15 +1950,10 @@ void FillContextMenuItems(
 		const auto media = view->media();
 		const auto mediaHasTextForCopy = media && media->hasTextForCopy();
 		const auto itemMedia = view->data()->media();
-		const auto emailServer = Info::Profile::IsEmailIdentityServer(
-			&view->history()->session());
 		if (const auto contact = itemMedia
 			? itemMedia->sharedContact()
 			: nullptr) {
-			// OwpenGram: on email servers a card without a phone (the
-			// email in its vCard) is shared like any card.
-			if ((!emailServer || contact->phoneNumber.isEmpty())
-				&& view->data()->allowsForward()
+			if (view->data()->allowsForward()
 				&& !list->hasCopyRestriction(view->data())
 				&& !contact->vcard.isEmpty()) {
 				const auto share = [=] {
@@ -1981,31 +1975,9 @@ void FillContextMenuItems(
 					share);
 			}
 			const auto phone = contact->phoneNumber;
-			if (!emailServer && !phone.isEmpty()) {
-				result->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
-					QGuiApplication::clipboard()->setText(phone);
-				}, &st::menuIconCopy);
-			}
-			if (emailServer) {
-				using Type = Data::SharedContact::VcardItemType;
-				const auto items = Data::SharedContact::ParseVcard(
-					contact->vcard);
-				const auto i = ranges::find(
-					items,
-					Type::Email,
-					&Data::SharedContact::VcardItem::type);
-				const auto email = (i != end(items))
-					? i->value.trimmed()
-					: QString();
-				if (!email.isEmpty()) {
-					result->addAction(
-						tr::lng_context_copy_email(tr::now),
-						[=] {
-							QGuiApplication::clipboard()->setText(email);
-						},
-						&st::menuIconCopy);
-				}
-			}
+			result->addAction(tr::lng_profile_copy_phone(tr::now), [=] {
+				QGuiApplication::clipboard()->setText(phone);
+			}, &st::menuIconCopy);
 		} else if (itemMedia && itemMedia->gift()) {
 			AddGiftMessageAction(result, view->data(), list->controller());
 		}

@@ -11,14 +11,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/weak_qptr.h"
 #include "boxes/premium_limits_box.h"
 #include "boxes/share_box.h"
-#include "core/email_signup_phone.h"
 #include "data/data_chat_participant_status.h"
 #include "data/data_media_types.h"
 #include "data/data_premium_limits.h"
 #include "data/data_thread.h"
 #include "data/data_user.h"
 #include "history/history_item_helpers.h"
-#include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "window/window_session_controller.h"
@@ -109,18 +107,6 @@ void ChooseContactRecipient(
 void PeerMenuShareContactBox(
 		not_null<Window::SessionNavigation*> navigation,
 		not_null<UserData*> user) {
-	if (!user->isSelf()
-		&& Info::Profile::IsEmailIdentityServer(&user->session())
-		&& Core::EmailFromEncodedPhone(user->phone()).isEmpty()) {
-		// OwpenGram: on an email server the shared card carries only the
-		// email; when it is private there is nothing to share, say so.
-		navigation->uiShow()->showToast(
-			tr::lng_owpengram_contact_email_private(
-				tr::now,
-				lt_name,
-				user->name()));
-		return;
-	}
 	const auto send = [=](
 			const Api::SendAction &action,
 			const TextWithTags &caption) {

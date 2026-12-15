@@ -806,23 +806,10 @@ void PeerShortInfoBox::prepareRows() {
 		tr::lng_info_link_label(),
 		linkValue(),
 		tr::lng_context_copy_link(tr::now));
-	// OwpenGram: on email servers the "phone" is the person's email.
-	const auto phoneIsEmail = _fields.current().phone.contains('@');
 	addInfoOneLine(
-		rpl::combine(
-			tr::lng_info_mobile_label(),
-			tr::lng_contact_details_email(),
-			phoneValue()
-		) | rpl::map([](
-				const QString &mobile,
-				const QString &email,
-				const QString &phone) {
-			return phone.contains('@') ? email : mobile;
-		}),
+		tr::lng_info_mobile_label(),
 		phoneValue() | rpl::map(tr::marked),
-		(phoneIsEmail
-			? tr::lng_context_copy_email
-			: tr::lng_profile_copy_phone)(tr::now));
+		tr::lng_profile_copy_phone(tr::now));
 	auto label = _fields.current().isBio
 		? tr::lng_info_bio_label()
 		: tr::lng_info_about_label();

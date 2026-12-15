@@ -21,7 +21,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/emoji_suggestions_widget.h"
 #include "core/application.h"
 #include "core/core_settings.h"
-#include "core/email_signup_phone.h"
 #include "countries/countries_instance.h" // Countries::ExtractPhoneCode.
 #include "data/data_changes.h"
 #include "data/data_channel.h"
@@ -29,7 +28,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "history/history_item_reply_markup.h"
-#include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "menu/menu_ttl.h"
@@ -295,7 +293,6 @@ AddContactBox::AddContactBox(
 	QString lname,
 	QString phone)
 : _session(session)
-, _emailMode(Info::Profile::IsEmailIdentityServer(session))
 , _first(this, st::defaultInputField, tr::lng_signup_firstname(), fname)
 , _last(this, st::defaultInputField, tr::lng_signup_lastname(), lname)
 , _phone(
@@ -303,19 +300,10 @@ AddContactBox::AddContactBox(
 	st::defaultInputField,
 	tr::lng_contact_phone(),
 	Countries::ExtractPhoneCode(session->user()->phone()),
-	_emailMode ? QString() : phone,
+	phone,
 	[](const QString &s) { return Countries::Groups(s); })
 , _invertOrder(langFirstNameGoesSecond()) {
-	if (_emailMode) {
-		_phone->hide();
-		_email.create(
-			this,
-			st::defaultInputField,
-			tr::lng_contact_details_email());
-		_email->setInputMethodHints(Qt::ImhEmailCharactersOnly
-			| Qt::ImhNoAutoUppercase
-			| Qt::ImhNoPredictiveText);
-	} else if (!phone.isEmpty()) {
+	if (!phone.isEmpty()) {
 		_phone->setDisabled(true);
 	}
 }
@@ -324,8 +312,7 @@ void AddContactBox::prepare() {
 	if (_invertOrder) {
 		setTabOrder(_last, _first);
 	}
-	const auto readyToAdd = !_emailMode
-		&& !_phone->getLastText().isEmpty()
+	const auto readyToAdd = !_phone->getLastText().isEmpty()
 		&& (!_first->getLastText().isEmpty()
 			|| !_last->getLastText().isEmpty());
 	setTitle(readyToAdd
@@ -339,10 +326,6 @@ void AddContactBox::prepare() {
 	_last->submits(
 	) | rpl::on_next(submitted, _last->lifetime());
 	connect(_phone, &Ui::PhoneInput::submitted, [=] { submit(); });
-	if (_email) {
-		_email->submits(
-		) | rpl::on_next(submitted, _email->lifetime());
-	}
 
 	setDimensions(
 		st::boxWideWidth,
@@ -357,15 +340,6 @@ void AddContactBox::prepare() {
 }
 
 void AddContactBox::setInnerFocus() {
-	if (_email) {
-		if (_first->getLastText().isEmpty()
-			&& _last->getLastText().isEmpty()) {
-			(_invertOrder ? _last : _first)->setFocusFast();
-		} else {
-			_email->setFocusFast();
-		}
-		return;
-	}
 	if ((_first->getLastText().isEmpty() && _last->getLastText().isEmpty())
 		|| !_phone->isEnabled()) {
 		(_invertOrder ? _last : _first)->setFocusFast();
@@ -392,9 +366,7 @@ void AddContactBox::paintEvent(QPaintEvent *e) {
 				st::contactPadding.top(),
 				width() - st::boxPadding.left() - st::boxPadding.right(),
 				textHeight),
-			(_emailMode
-				? tr::lng_owpengram_contact_email_not_found(tr::now)
-				: tr::lng_contact_not_joined(tr::now, lt_name, _sentName)),
+			tr::lng_contact_not_joined(tr::now, lt_name, _sentName),
 			style::al_topleft);
 	} else {
 		st::contactUserIcon.paint(
@@ -402,13 +374,11 @@ void AddContactBox::paintEvent(QPaintEvent *e) {
 			st::boxPadding.left() + st::contactIconPosition.x(),
 			_first->y() + st::contactIconPosition.y(),
 			width());
-		if (!_email) {
-			st::contactPhoneIcon.paint(
-				p,
-				st::boxPadding.left() + st::contactIconPosition.x(),
-				_phone->y() + st::contactIconPosition.y(),
-				width());
-		}
+		st::contactPhoneIcon.paint(
+			p,
+			st::boxPadding.left() + st::contactIconPosition.x(),
+			_phone->y() + st::contactIconPosition.y(),
+			width());
 	}
 }
 
@@ -434,24 +404,18 @@ void AddContactBox::resizeEvent(QResizeEvent *e) {
 	thirdRow->moveToLeft(
 		left,
 		secondRow->y() + secondRow->height() + st::contactPhoneSkip);
-	if (_email) {
-		_email->resize(_first->width(), _email->height());
-		_email->moveToLeft(left, thirdRow->y());
-	}
 }
 
 void AddContactBox::submit() {
 	if (_first->hasFocus()) {
 		_last->setFocus();
 	} else if (_last->hasFocus()) {
-		if (_email) {
-			_email->setFocus();
-		} else if (_phone->isEnabled()) {
+		if (_phone->isEnabled()) {
 			_phone->setFocus();
 		} else {
 			save();
 		}
-	} else if (_phone->hasFocus() || (_email && _email->hasFocus())) {
+	} else if (_phone->hasFocus()) {
 		save();
 	}
 }
@@ -465,9 +429,7 @@ void AddContactBox::save() {
 		_first->getLastText());
 	auto lastName = TextUtilities::PrepareForSending(
 		_last->getLastText());
-	const auto phone = _email
-		? Core::EncodeEmailSignupPhone(_email->getLastText().trimmed())
-		: _phone->getLastText().trimmed();
+	const auto phone = _phone->getLastText().trimmed();
 	if (firstName.isEmpty() && lastName.isEmpty()) {
 		if (_invertOrder) {
 			_last->setFocus();
@@ -477,12 +439,6 @@ void AddContactBox::save() {
 			_first->showError();
 		}
 		return;
-	} else if (_email) {
-		if (phone.isEmpty()) {
-			_email->setFocus();
-			_email->showError();
-			return;
-		}
 	} else if (!IsValidPhone(phone)) {
 		_phone->setFocus();
 		_phone->showError();
@@ -524,12 +480,6 @@ void AddContactBox::save() {
 		const auto user = list.isEmpty()
 			? nullptr
 			: extractUser(list.front());
-		if (user && _emailMode && !user->isContact()) {
-			// OwpenGram: an import that matched an email made the person
-			// a contact, even if the returned user lacks the flag; put
-			// them into the local contacts list right away.
-			user->setIsContact(true);
-		}
 		if (user) {
 			if (user->isContact() || user->session().supportMode()) {
 				if (const auto window = user->session().tryResolveWindow()) {
@@ -558,10 +508,6 @@ void AddContactBox::retry() {
 	_last->setText(QString());
 	_phone->clearText();
 	_phone->setDisabled(false);
-	if (_email) {
-		_phone->hide();
-		_email->setText(QString());
-	}
 	_first->setFocus();
 	update();
 }

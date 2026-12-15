@@ -325,8 +325,7 @@ void PhoneClickHandler::onClick(ClickContext context) const {
 		phone,
 		controller);
 
-	if (Trim(phone) != Trim(controller->session().user()->phone())
-		&& !Info::Profile::IsEmailIdentityServer(&controller->session())) {
+	if (Trim(phone) != Trim(controller->session().user()->phone())) {
 		menu->addAction(
 			tr::lng_info_add_as_contact(tr::now),
 			[=, raw = base::make_weak(resolvePhoneAction.get())] {

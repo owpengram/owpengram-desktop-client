@@ -462,19 +462,12 @@ std::unique_ptr<PeerListRow> BlockedBoxController::createRow(
 		const auto user = peer->asUser();
 		if (!user) {
 			return tr::lng_group_status(tr::now);
-		} else if (const auto email = Info::Profile::PeerEmail(user);
-				!email.isEmpty()) {
-			return email;
-		} else if (!user->phone().isEmpty()
-			&& !Info::Profile::IsEmailSignupStandInPhone(user)) {
+		} else if (!user->phone().isEmpty()) {
 			return Ui::FormatPhone(user->phone());
 		} else if (!user->username().isEmpty()) {
 			return '@' + user->username();
 		} else if (user->isBot()) {
 			return tr::lng_status_bot(tr::now);
-		} else if (Info::Profile::OwnPhoneIsEmailSignupStandIn(
-				&user->session())) {
-			return QString();
 		}
 		return tr::lng_blocked_list_unknown_phone(tr::now);
 	}();
@@ -484,8 +477,7 @@ std::unique_ptr<PeerListRow> BlockedBoxController::createRow(
 
 PhoneNumberPrivacyController::PhoneNumberPrivacyController(
 	not_null<Window::SessionController*> controller)
-: _controller(controller)
-, _email(Info::Profile::IsEmailIdentityServer(&controller->session())) {
+: _controller(controller) {
 }
 
 UserPrivacy::Key PhoneNumberPrivacyController::key() const {
@@ -493,25 +485,18 @@ UserPrivacy::Key PhoneNumberPrivacyController::key() const {
 }
 
 rpl::producer<QString> PhoneNumberPrivacyController::title() const {
-	return _email
-		? tr::lng_owpengram_privacy_email_title()
-		: tr::lng_edit_privacy_phone_number_title();
+	return tr::lng_edit_privacy_phone_number_title();
 }
 
 auto PhoneNumberPrivacyController::optionsTitleKey() const
 -> rpl::producer<QString> {
-	return _email
-		? tr::lng_owpengram_privacy_email_header()
-		: tr::lng_edit_privacy_phone_number_header();
+	return tr::lng_edit_privacy_phone_number_header();
 }
 
 auto PhoneNumberPrivacyController::warning() const
 -> rpl::producer<TextWithEntities> {
 	using namespace rpl::mappers;
 	const auto self = _controller->session().user();
-	if (_email) {
-		return tr::lng_owpengram_privacy_email_warning(tr::marked);
-	}
 	return rpl::combine(
 		_phoneNumberOption.value(),
 		_addedByPhone.value(),
@@ -524,9 +509,6 @@ auto PhoneNumberPrivacyController::warning() const
 				tr::lng_edit_privacy_phone_number_warning(),
 				tr::lng_username_link()
 			) | rpl::map([=](const QString &warning, const QString &added) {
-				if (Info::Profile::IsEmailSignupStandInPhone(self)) {
-					return TextWithEntities{ warning };
-				}
 				auto base = TextWithEntities{
 					warning + "\n\n" + added + "\n",
 				};
@@ -582,9 +564,6 @@ object_ptr<Ui::RpWidget> PhoneNumberPrivacyController::setupMiddleWidget(
 		not_null<Window::SessionController*> controller,
 		not_null<QWidget*> parent,
 		rpl::producer<Option> optionValue) {
-	if (_email) {
-		return { nullptr };
-	}
 	const auto key = UserPrivacy::Key::AddedByPhone;
 	controller->session().api().userPrivacy().reload(key);
 

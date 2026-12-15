@@ -122,7 +122,6 @@ private:
 	bool searchInCache();
 	void searchOnServer();
 	void searchDone(const MTPcontacts_Found &result, mtpRequestId requestId);
-	bool resolveEmail(mtpRequestId requestId);
 
 	const not_null<Main::Session*> _session;
 	MTP::Sender _api;

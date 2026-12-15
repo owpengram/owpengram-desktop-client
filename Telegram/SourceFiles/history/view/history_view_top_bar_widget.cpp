@@ -39,7 +39,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/info_controller.h"
 #include "info/info_memento.h"
 #include "lang/lang_keys.h"
-#include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
 #include "mainwindow.h"
@@ -97,11 +96,6 @@ QString TopBarNameText(
 			return tr::lng_my_notes(tr::now);
 		} else if (peer->isSavedHiddenAuthor()) {
 			return tr::lng_hidden_author_messages(tr::now);
-		}
-	}
-	if (const auto user = peer->asUser()) {
-		if (Info::Profile::IsEmailSignupStandInPhone(user)) {
-			return Info::Profile::NameWithoutStandInPhone(user);
 		}
 	}
 	return peer->topBarNameText();
@@ -201,12 +195,6 @@ TopBarWidget::TopBarWidget(
 	controller->adaptive().changes(
 	) | rpl::on_next([=] {
 		updateAdaptiveLayout();
-	}, lifetime());
-
-	session().appConfig().refreshed(
-	) | rpl::on_next([=] {
-		_titleNameVersion = 0;
-		update();
 	}, lifetime());
 
 	refreshUnreadBadge();

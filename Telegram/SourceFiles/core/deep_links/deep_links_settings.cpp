@@ -32,7 +32,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "info/peer_gifts/info_peer_gifts_widget.h"
 #include "info/settings/info_settings_widget.h"
 #include "info/stories/info_stories_widget.h"
-#include "info/profile/info_profile_values.h"
 #include "info/info_memento.h"
 #include "lang/lang_keys.h"
 #include "main/main_domain.h"
@@ -1836,9 +1835,6 @@ void RegisterSettingsHandlers(Router &router) {
 		.action = CodeBlock{ [](const Context &ctx) {
 			if (!ctx.controller) {
 				return Result::NeedsAuth;
-			} else if (Info::Profile::OwnEmailIdentity(
-					ctx.controller->session().user())) {
-				return Result::Handled;
 			}
 			ctx.controller->show(
 				Ui::MakeInformBox(tr::lng_change_phone_error()));

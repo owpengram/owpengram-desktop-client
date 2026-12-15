@@ -58,7 +58,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/message_field.h"
 #include "core/application.h"
 #include "core/core_cloud_password.h"
-#include "core/email_signup_phone.h"
 #include "data/business/data_shortcut_messages.h"
 #include "data/components/credits.h"
 #include "data/components/ephemeral_messages.h"
@@ -91,7 +90,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "history/history.h"
 #include "history/history_item_components.h"
 #include "history/history_item_helpers.h"
-#include "info/profile/info_profile_values.h"
 #include "inline_bots/inline_bot_result.h"
 #include "iv/editor/iv_editor_session.h"
 #include "iv/iv_rich_message_serializer.h"
@@ -4408,46 +4406,6 @@ void ApiWrap::shareContact(
 		Fn<void(bool)> done,
 		const TextWithTags &caption) {
 	const auto userId = peerToUser(user->id);
-	if (!user->isSelf() && Info::Profile::IsEmailIdentityServer(_session)) {
-		// OwpenGram: on an email server another person is shared by the
-		// email we see for them: no phone, a vCard with EMAIL.
-		const auto email = Core::EmailFromEncodedPhone(user->phone());
-		if (email.isEmpty()) {
-			if (done) {
-				done(false);
-			}
-			return;
-		}
-		const auto escape = [](QString value) {
-			return value.replace('\\', u"\\\\"_q)
-				.replace(',', u"\\,"_q)
-				.replace(';', u"\\;"_q)
-				.replace('\n', u"\\n"_q);
-		};
-		const auto full = (user->firstName + ' ' + user->lastName).trimmed();
-		const auto vcard = u"BEGIN:VCARD\r\nVERSION:3.0\r\n"_q
-			+ u"N:"_q
-			+ escape(user->lastName)
-			+ ';'
-			+ escape(user->firstName)
-			+ u";;;\r\n"_q
-			+ u"FN:"_q
-			+ escape(full.isEmpty() ? email : full)
-			+ u"\r\nEMAIL;TYPE=INTERNET:"_q
-			+ email
-			+ u"\r\nEND:VCARD"_q;
-		const auto noName = user->firstName.isEmpty()
-			&& user->lastName.isEmpty();
-		return sendSharedContact(
-			QString(),
-			noName ? email : user->firstName,
-			user->lastName,
-			userId,
-			vcard,
-			caption,
-			action,
-			std::move(done));
-	}
 	const auto phone = _session->data().findContactPhone(user);
 	if (phone.isEmpty()) {
 		if (done) {

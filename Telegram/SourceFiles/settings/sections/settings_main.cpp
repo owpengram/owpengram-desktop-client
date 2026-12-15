@@ -175,7 +175,7 @@ Cover::Cover(
 	_name->setContextCopyText(tr::lng_profile_copy_fullname(tr::now));
 
 	_phone->setSelectable(true);
-	_phone->setContextCopyText(Info::Profile::CopyPhoneText(_user));
+	_phone->setContextCopyText(tr::lng_profile_copy_phone(tr::now));
 	const auto hook = [=](Ui::FlatLabel::ContextMenuRequest request) {
 		if (request.selection.empty()) {
 			const auto callback = [=] {
@@ -183,7 +183,7 @@ Cover::Cover(
 					Info::Profile::PhoneValue(_user));
 			};
 			request.menu->addAction(
-				Info::Profile::CopyPhoneText(_user),
+				tr::lng_profile_copy_phone(tr::now),
 				callback,
 				&st::menuIconCopy);
 		} else {
@@ -890,8 +890,7 @@ void SetupValidatePhoneNumberSuggestion(
 		not_null<Ui::VerticalLayout*> container,
 		Fn<void(Type)> showOther) {
 	if (!controller->session().promoSuggestions().current(
-			kSugValidatePhone.utf8())
-		|| Info::Profile::OwnEmailIdentity(controller->session().user())) {
+			kSugValidatePhone.utf8())) {
 		return;
 	}
 	const auto mainWrap = container->add(
@@ -1009,10 +1008,8 @@ void SetupValidatePasswordSuggestion(
 		Fn<void(Type)> showOther) {
 	if (!controller->session().promoSuggestions().current(
 			Data::PromoSuggestions::SugValidatePassword())
-		|| (controller->session().promoSuggestions().current(
-				kSugValidatePhone.utf8())
-			&& !Info::Profile::OwnEmailIdentity(
-				controller->session().user()))) {
+		|| controller->session().promoSuggestions().current(
+			kSugValidatePhone.utf8())) {
 		return;
 	}
 	const auto mainWrap = container->add(

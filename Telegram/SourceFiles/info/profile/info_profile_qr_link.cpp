@@ -149,7 +149,6 @@ void OwnQrLinkState::refresh() {
 	} else if (_phonePrivacy
 		&& _addedPrivacy
 		&& !_self->phone().isEmpty()
-		&& !IsEmailSignupStandInPhone(_self)
 		&& !(*_phonePrivacy == Privacy::Option::Nobody
 			&& *_addedPrivacy != Privacy::Option::Everyone)) {
 		leaveContact();

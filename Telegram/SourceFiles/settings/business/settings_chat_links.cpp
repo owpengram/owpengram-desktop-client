@@ -24,7 +24,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/stickers/data_custom_emoji.h"
 #include "data/data_document.h"
 #include "data/data_user.h"
-#include "info/profile/info_profile_values.h"
 #include "lang/lang_keys.h"
 #include "main/main_app_config.h"
 #include "main/main_session.h"
@@ -795,18 +794,9 @@ void ChatLinks::setupContent(
 				tr::marked)
 			: tr::link(links[0], "https://" + links[0]);
 	};
-	auto footerLinks = std::vector<QString>();
-	if (!username.isEmpty()) {
-		footerLinks.push_back(username);
-	}
-	if (!Info::Profile::IsEmailSignupStandInPhone(self)) {
-		footerLinks.push_back('+' + self->phone());
-	}
-	if (footerLinks.empty()) {
-		Ui::ResizeFitChild(this, content);
-		return;
-	}
-	auto links = make(std::move(footerLinks));
+	auto links = !username.isEmpty()
+		? make({ username, '+' + self->phone() })
+		: make({ '+' + self->phone() });
 	auto label = object_ptr<Ui::FlatLabel>(
 		content,
 		tr::lng_chat_links_footer(

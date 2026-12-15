@@ -884,9 +884,7 @@ auto ContactStatus::PeerState(not_null<PeerData*> peer)
 					.botOwner = user->botOwner(),
 				};
 			} else if (user->isContact()) {
-				if ((settings.value & PeerBarSetting::ShareContact)
-					&& !Info::Profile::OwnPhoneIsEmailSignupStandIn(
-						&user->session())) {
+				if (settings.value & PeerBarSetting::ShareContact) {
 					return { Type::SharePhoneNumber };
 				} else {
 					return { Type::None };

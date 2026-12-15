@@ -23,7 +23,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "core/branding.h"
 #include "core/core_settings.h"
-#include "core/email_signup_phone.h"
 #include "core/mime_type.h" // Core::IsMimeSticker
 #include "data/business/data_business_chatbots.h"
 #include "data/business/data_business_info.h"
@@ -81,7 +80,6 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "iv/iv_rich_page.h"
 #include "lang/lang_keys.h" // tr::lng_deleted(tr::now) in user name
 #include "main/main_app_config.h"
-#include "info/profile/info_profile_values.h"
 #include "main/main_domain.h" // OwpenGram: AccountIsTelegram.
 #include "main/main_session.h"
 #include "main/main_session_settings.h"
@@ -939,10 +937,9 @@ not_null<UserData*> Session::processUser(const MTPUser &data) {
 
 			// see also Serialize::readPeer
 
-			const auto email = Core::EmailFromEncodedPhone(phone);
 			const auto pname = (showPhoneChanged || phoneChanged || nameChanged)
 				? ((showPhone && !phone.isEmpty())
-					? (email.isEmpty() ? Ui::FormatPhone(phone) : email)
+					? Ui::FormatPhone(phone)
 					: QString())
 				: result->nameOrPhone;
 
@@ -5553,10 +5550,6 @@ HistoryItem *Session::findWebPageItem(not_null<WebPageData*> page) const {
 }
 
 QString Session::findContactPhone(not_null<UserData*> contact) const {
-	if (!contact->isSelf()
-		&& ::Info::Profile::IsEmailIdentityServer(&session())) {
-		return QString();
-	}
 	const auto result = contact->phone();
 	return result.isEmpty()
 		? findContactPhone(peerToUser(contact->id))
@@ -5564,9 +5557,6 @@ QString Session::findContactPhone(not_null<UserData*> contact) const {
 }
 
 QString Session::findContactPhone(UserId contactId) const {
-	if (::Info::Profile::IsEmailIdentityServer(&session())) {
-		return QString();
-	}
 	const auto i = _contactItems.find(contactId);
 	if (i != _contactItems.end()) {
 		if (const auto media = (*begin(i->second))->media()) {
