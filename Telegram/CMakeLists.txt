@@ -2485,6 +2485,9 @@ PRIVATE
     wallet/wallet_own_card.h
     wallet/wallet_palette.cpp
     wallet/wallet_palette.h
+    wallet/wallet_internal_gram.cpp
+    wallet/wallet_internal_gram.h
+    wallet/wallet_internal_gram_amount.h
     wallet/wallet_panel.cpp
     wallet/wallet_panel.h
     wallet/wallet_phrase_shares.cpp

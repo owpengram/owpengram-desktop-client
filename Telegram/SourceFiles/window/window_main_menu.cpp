@@ -68,7 +68,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/scroll_area.h"
 #include "ui/widgets/shadow.h"
 #include "ui/wrap/slide_wrap.h"
-#include "wallet/wallet_panel.h"
+#include "wallet/wallet_internal_gram.h"
 #include "window/themes/window_theme.h"
 #include "window/window_controller.h"
 #include "window/window_main_menu_helpers.h"
@@ -757,7 +757,7 @@ void MainMenu::setupMenu() {
 		wallet->finishAnimating();
 		wallet->entity()->setClickedCallback([=] {
 			controller->window().hideSettingsAndLayer();
-			Wallet::ShowWallet(session);
+			Wallet::OpenFromMenu(session, controller->widget()->body());
 		});
 	} else {
 		addAction(
