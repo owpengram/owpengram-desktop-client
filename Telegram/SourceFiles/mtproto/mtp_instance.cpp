@@ -974,11 +974,14 @@ void Instance::Private::configLoadDone(const MTPConfig &result) {
 	const auto &data = result.c_config();
 	_config->apply(data);
 
-	const auto lang = qs(data.vsuggested_lang_code().value_or_empty());
-	Lang::CurrentCloudManager().setSuggestedLanguage(lang);
-	Lang::CurrentCloudManager().setCurrentVersions(
-		data.vlang_pack_version().value_or_empty(),
-		data.vbase_lang_pack_version().value_or_empty());
+	auto &langManager = Lang::CurrentCloudManager();
+	if (langManager.isActiveInstance(_instance)) {
+		const auto lang = qs(data.vsuggested_lang_code().value_or_empty());
+		langManager.setSuggestedLanguage(lang);
+		langManager.setCurrentVersions(
+			data.vlang_pack_version().value_or_empty(),
+			data.vbase_lang_pack_version().value_or_empty());
+	}
 	if (const auto prefix = data.vautoupdate_url_prefix()) {
 		Local::writeAutoupdatePrefix(qs(*prefix));
 	}
@@ -1779,7 +1782,9 @@ bool Instance::Private::onErrorDefault(
 		session->sendPrepared(request);
 		return true;
 	} else if (type == u"CONNECTION_LANG_CODE_INVALID"_q) {
-		Lang::CurrentCloudManager().resetToDefault();
+		if (Lang::CurrentCloudManager().isActiveInstance(_instance)) {
+			Lang::CurrentCloudManager().resetToDefault();
+		}
 	} else if (type == u"FROZEN_METHOD_INVALID"_q) {
 		_frozenErrorReceived.fire({});
 	}

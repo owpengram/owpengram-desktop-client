@@ -3032,15 +3032,18 @@ void Updates::feedUpdate(const MTPUpdate &update) {
 
 	////// Cloud langpacks
 	case mtpc_updateLangPack: {
-		if (Owpengram::ShouldUseCloudLangPack()) {
+		auto &manager = Lang::CurrentCloudManager();
+		if (Owpengram::ShouldUseCloudLangPack()
+			&& manager.isActiveInstance(&session().mtp())) {
 			const auto &data = update.c_updateLangPack();
-			Lang::CurrentCloudManager().applyLangPackDifference(
-				data.vdifference());
+			manager.applyLangPackDifference(data.vdifference());
 		}
 	} break;
 
 	case mtpc_updateLangPackTooLong: {
-		if (Owpengram::ShouldUseCloudLangPack()) {
+		if (Owpengram::ShouldUseCloudLangPack()
+			&& Lang::CurrentCloudManager().isActiveInstance(
+				&session().mtp())) {
 			const auto &data = update.c_updateLangPackTooLong();
 			const auto code = qs(data.vlang_code());
 			if (!code.isEmpty()) {

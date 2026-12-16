@@ -292,6 +292,11 @@ void CloudManager::setCurrentVersions(int version, int baseVersion) {
 	check(Pack::Base, baseVersion);
 }
 
+bool CloudManager::isActiveInstance(
+		not_null<const MTP::Instance*> instance) const {
+	return _api && (&_api->instance() == instance.get());
+}
+
 void CloudManager::applyLangPackDifference(
 		const MTPLangPackDifference &difference) {
 	Expects(difference.type() == mtpc_langPackDifference);

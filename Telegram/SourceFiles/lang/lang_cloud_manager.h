@@ -37,6 +37,8 @@ public:
 	void requestLangPackDifference(const QString &langId);
 	void applyLangPackDifference(const MTPLangPackDifference &difference);
 	void setCurrentVersions(int version, int baseVersion);
+	[[nodiscard]] bool isActiveInstance(
+		not_null<const MTP::Instance*> instance) const;
 
 	void resetToDefault();
 	void switchWithWarning(const QString &id);
