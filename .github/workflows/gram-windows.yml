@@ -1,0 +1,199 @@
+name: OwpenGram Windows x64
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/internal-gram]
+    paths:
+      - '.github/workflows/gram-windows.yml'
+      - 'Telegram/**'
+      - 'scripts/build-windows.ps1'
+      - 'CMakeLists.txt'
+      - 'cmake/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gram-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 360
+    env:
+      OWPENGRAM_BUILD: '0'
+      OWPENGRAM_BUILD_MONITOR: '0'
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: desktop
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Prepare short Windows paths and submodules
+        shell: pwsh
+        run: |
+          $root = Join-Path (Split-Path -Qualifier $env:GITHUB_WORKSPACE) '\og'
+          New-Item -ItemType Directory -Path "$root\Libraries","$root\ThirdParty" | Out-Null
+          Move-Item -LiteralPath "$env:GITHUB_WORKSPACE\desktop" -Destination "$root\desktop"
+          "OG_ROOT=$root" >> $env:GITHUB_ENV
+          Set-Location "$root\desktop"
+          git config --global core.longpaths true
+          git config --global user.name "OwpenGram CI"
+          git config --global user.email "ci@users.noreply.github.com"
+          git submodule update --init --recursive --depth 1 --jobs 4
+          if ($LASTEXITCODE) { throw "Submodule checkout failed" }
+          Get-PSDrive -PSProvider FileSystem
+      - name: Restore Windows dependencies
+        id: libs
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ${{ env.OG_ROOT }}/Libraries/win64
+            !${{ env.OG_ROOT }}/Libraries/win64/**/.git
+            !${{ env.OG_ROOT }}/Libraries/win64/**/*.obj
+            !${{ env.OG_ROOT }}/Libraries/win64/**/*.pdb
+            !${{ env.OG_ROOT }}/Libraries/win64/tdesktop_rust/target
+            !${{ env.OG_ROOT }}/Libraries/win64/qt_*
+          key: gram-win64-v143-qt6112-serde230-v1
+      - name: Adapt Windows dependency recipes
+        shell: python
+        run: |
+          import os, pathlib
+          root = pathlib.Path(os.environ['OG_ROOT']) / 'desktop'
+          src = root / 'Telegram/build/prepare/prepare.py'
+          recipe = src.read_text(encoding='utf-8')
+          def change(old, new):
+              global recipe
+              assert recipe.count(old) == 1, old
+              recipe = recipe.replace(old, new)
+          change('powershell -Command "Expand-Archive ./jom.zip"',
+                 'mkdir jom\n    tar.exe -xf jom.zip -C jom\n    if not exist jom/jom.exe exit /b 1')
+          # The pinned engine requires a yanked serde release.
+          hook = 'git apply ../patches/wallet-engine.patch'
+          change(hook, hook + '\nwin:\n    python -c "from pathlib import Path; p=Path(\'Cargo.toml\'); s=p.read_text(); assert \'=1.0.229\' in s; p.write_text(s.replace(\'=1.0.229\', \'=1.0.230\'))"')
+          # Prepare the Rust bindings before the expensive Qt build.
+          change('    count = len(stages)', '''    early = ['patches', 'msys64', 'rust', 'tlottie', 'wallet-engine', 'tdesktop_rust']
+              stages.sort(key=lambda s: early.index(s['name']) if s['name'] in early else len(early))
+              count = len(stages)''')
+          compile(recipe, str(src), 'exec')
+          src.write_text(recipe, encoding='utf-8')
+      - name: Recreate build tools outside the library cache
+        if: steps.libs.outputs.cache-hit == 'true'
+        shell: cmd
+        run: |
+          cd /d "%OG_ROOT%\desktop"
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          if errorlevel 1 exit /b 1
+          mkdir logs
+          call Telegram\build\prepare\win.bat silent msys64 python NuGet jom rust > logs\tools.log 2>&1
+          if errorlevel 1 exit /b 1
+          "%OG_ROOT%\ThirdParty\python\Scripts\python.exe" --version
+      - name: Compile libraries including Qt and wallet-engine
+        if: steps.libs.outputs.cache-hit != 'true'
+        shell: cmd
+        run: |
+          cd /d "%OG_ROOT%\desktop"
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          if errorlevel 1 exit /b 1
+          set "PKG_CONFIG_PATH=/d/og/Libraries/win64/local/lib/pkgconfig"
+          mkdir logs
+          call Telegram\build\prepare\win.bat silent > logs\dependencies.log 2>&1
+          if errorlevel 1 exit /b 1
+      - name: Cache compiled dependencies before building Desktop
+        if: steps.libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.OG_ROOT }}/Libraries/win64
+            !${{ env.OG_ROOT }}/Libraries/win64/**/.git
+            !${{ env.OG_ROOT }}/Libraries/win64/**/*.obj
+            !${{ env.OG_ROOT }}/Libraries/win64/**/*.pdb
+            !${{ env.OG_ROOT }}/Libraries/win64/tdesktop_rust/target
+            !${{ env.OG_ROOT }}/Libraries/win64/qt_*
+          key: ${{ steps.libs.outputs.cache-primary-key }}
+      - name: Configure the Desktop solution
+        shell: cmd
+        run: |
+          cd /d "%OG_ROOT%\desktop\Telegram"
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          if errorlevel 1 exit /b 1
+          call .\configure.bat x64 -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_ENABLE_LTO=OFF -D CMAKE_CONFIGURATION_TYPES=Release -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF -D OWPENGRAM_BUILD=0
+          if errorlevel 1 exit /b 1
+      - name: Build Windows x64 Release
+        shell: pwsh
+        run: |
+          Set-Location "$env:OG_ROOT\desktop"
+          $vs = "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise"
+          $vc = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          cmd.exe /d /c "call ""$vc"" -vcvars_ver=14.44 >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
+          }
+          if ($LASTEXITCODE) { throw "Could not load the compiler environment" }
+          $builder = Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe'
+          if (!(Test-Path $builder)) { throw 'Missing x64 MSBuild' }
+          # Omit the large compiler and linker debug records from this portable build.
+          Get-ChildItem out -Recurse -Filter *.vcxproj | ForEach-Object {
+            $path = $_.FullName
+            $xml = [IO.File]::ReadAllText($path)
+            $slim = $xml -replace '<DebugInformationFormat>[^<]*</DebugInformationFormat>', '<DebugInformationFormat>None</DebugInformationFormat>' -replace '<GenerateDebugInformation>[^<]*</GenerateDebugInformation>', '<GenerateDebugInformation>false</GenerateDebugInformation>'
+            if ($slim -ne $xml) { [IO.File]::WriteAllText($path, $slim) }
+          }
+          $env:CMAKE_BUILD_PARALLEL_LEVEL = '2'
+          $env:_LINK_ = '/CGTHREADS:1 /INCREMENTAL:NO /DEBUG:NONE'
+          foreach ($jobs in @(2,1)) {
+            $env:_CL_ = "/MP$jobs"
+            $log = "$env:OG_ROOT\desktop\logs\msbuild-$jobs.log"
+            $argsList = @('out\Telegram.sln','/t:Telegram','/p:Configuration=Release',"/p:CL_MPCount=$jobs",'/m:1','/nr:false','/v:minimal')
+            $proc = Start-Process -FilePath $builder -ArgumentList $argsList -RedirectStandardOutput $log -RedirectStandardError "$log.stderr" -PassThru -NoNewWindow
+            while (!$proc.WaitForExit(60000)) {
+              $os = Get-CimInstance Win32_OperatingSystem
+              $drive = Get-PSDrive -Name ($env:OG_ROOT.Substring(0,1))
+              Write-Host ("Free RAM {0:N1} GB, free virtual memory {1:N1} GB, free disk {2:N1} GB" -f ($os.FreePhysicalMemory/1MB),($os.FreeVirtualMemory/1MB),($drive.Free/1GB))
+              Get-Content -LiteralPath $log -Tail 2
+            }
+            $proc.WaitForExit()
+            Get-Content -LiteralPath $log -Tail 15
+            Get-Content -LiteralPath "$log.stderr" -Tail 10
+            if ($proc.ExitCode -eq 0) { break }
+            if ($jobs -eq 1 -or !(Select-String -Path $log -Pattern 'error C(3859|1076|1060)|paging file is too small' -Quiet)) {
+              throw "MSBuild exited with code $($proc.ExitCode)"
+            }
+          }
+      - name: Package executable and checksum
+        shell: pwsh
+        run: |
+          $dir = "$env:OG_ROOT\desktop\out\Release"
+          $exe = @("OwpenGram.exe", "Telegram.exe") | ForEach-Object { Join-Path $dir $_ } |
+            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (!$exe) { throw "No release executable found" }
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
+          try {
+            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Expected an executable' }
+            $reader.BaseStream.Position = 0x3C
+            $reader.BaseStream.Position = $reader.ReadUInt32()
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Expected a Windows x64 PE' }
+          } finally { $reader.Dispose() }
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Copy-Item -LiteralPath $exe -Destination dist\OwpenGram.exe
+          $hash = (Get-FileHash dist\OwpenGram.exe -Algorithm SHA256).Hash
+          "$hash  OwpenGram.exe" | Set-Content dist\SHA256SUMS.txt -Encoding ascii
+          "Commit $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "SHA256 $hash" >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OwpenGram-GRAM-Windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Report build errors
+        if: failure()
+        shell: pwsh
+        run: |
+          if ($env:OG_ROOT) {
+            Get-ChildItem "$env:OG_ROOT\desktop\logs\*.log" -ErrorAction SilentlyContinue |
+              ForEach-Object { Select-String -Path $_.FullName -Pattern 'error [A-Z]+[0-9]+|fatal:|error:|failed:|CMake Error|not recognized|not find|not found|denied' | Select-Object -Last 35 | ForEach-Object { $_.Line -replace '[a-fA-F0-9]{32}','***' }; Get-Content $_ -Tail 120 | ForEach-Object { $_ -replace '\b[0-9a-fA-F]{32}\b','***' } }
+          }

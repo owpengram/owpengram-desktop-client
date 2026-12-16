@@ -8707,6 +8707,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_send_as_file_tooltip" = "Send text as a file.";
 
 "lng_wallet_menu" = "Money";
+"lng_internal_gram_title" = "Internal GRAM";
+"lng_internal_gram_notice" = "Only on this server. Share your ID to receive GRAM. Comments are stored unencrypted.";
+"lng_internal_gram_refresh" = "Refresh";
+"lng_internal_gram_amount" = "Enter a positive amount with up to 9 decimal places.";
+"lng_internal_gram_unknown" = "Transfer status unknown. Check the history. Retry uses the same transfer ID.";
+"lng_internal_gram_empty" = "No transactions yet.";
+"lng_internal_gram_admin" = "Balance adjustment";
 "lng_wallet_add_funds" = "Add Funds";
 "lng_wallet_walt_existing" = "You also have money in Walt";
 "lng_wallet_earnings_existing" = "You also have {amount} in Gram Earnings";
