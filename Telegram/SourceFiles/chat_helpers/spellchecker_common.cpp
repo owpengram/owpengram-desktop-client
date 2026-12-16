@@ -101,6 +101,9 @@ constexpr auto kDictionariesRev = 2;
 // install whose enabled dictionaries are all on disk never hits the net.
 std::vector<Dict> DictionariesList;
 rpl::event_stream<> DictionariesListChanged;
+// OwpenGram: blob locations in a manifest point into its own server's channel,
+// so a list is only used with the session (server) that fetched it.
+base::weak_ptr<Main::Session> DictionariesListSession;
 
 void EnsurePath();
 
@@ -152,6 +155,7 @@ public:
 	explicit DictManifestLoader(base::weak_ptr<Main::Session> session);
 
 	void start();
+	[[nodiscard]] Main::Session *session() const;
 
 private:
 	void resolved(const MTPInputChannel &channel);
@@ -167,6 +171,10 @@ std::shared_ptr<DictManifestLoader> ActiveManifestLoader;
 
 DictManifestLoader::DictManifestLoader(base::weak_ptr<Main::Session> session)
 : _mtp(session) {
+}
+
+Main::Session *DictManifestLoader::session() const {
+	return _mtp.session().get();
 }
 
 void DictManifestLoader::start() {
@@ -225,17 +233,25 @@ void DictManifestLoader::apply(const QByteArray &bytes) {
 		return;
 	}
 	DictionariesList = std::move(parsed);
+	DictionariesListSession = _mtp.session();
 	DictionariesListChanged.fire({});
 }
 
 void DictManifestLoader::finish() {
-	crl::on_main([] {
-		ActiveManifestLoader.reset();
+	crl::on_main([raw = this] {
+		if (ActiveManifestLoader.get() == raw) {
+			ActiveManifestLoader.reset();
+		}
 	});
 }
 
+[[nodiscard]] bool DictionariesListFrom(not_null<Main::Session*> session) {
+	return !DictionariesList.empty()
+		&& (DictionariesListSession.get() == session);
+}
+
 void StartManifestRefresh(not_null<Main::Session*> session) {
-	if (ActiveManifestLoader) {
+	if (ActiveManifestLoader && ActiveManifestLoader->session() == session) {
 		return;
 	}
 	ActiveManifestLoader = std::make_shared<DictManifestLoader>(
@@ -252,12 +268,18 @@ rpl::lifetime ManifestPendingSubscription;
 void EnsureManifestThen(
 		not_null<Main::Session*> session,
 		Fn<void()> callback) {
-	if (!DictionariesList.empty()) {
+	if (DictionariesListFrom(session)) {
 		callback();
 		return;
 	}
 	const auto firstCaller = ManifestPending.empty();
-	ManifestPending.push_back(std::move(callback));
+	ManifestPending.push_back([=, weak = base::make_weak(session)] {
+		if (const auto strong = weak.get()) {
+			if (DictionariesListFrom(strong)) {
+				callback();
+			}
+		}
+	});
 	if (firstCaller) {
 		DictionariesListChanged.events(
 		) | rpl::take(1) | rpl::on_next([] {
@@ -553,8 +575,10 @@ void DictLoader::fail() {
 	destroy();
 }
 
-std::vector<Dict> Dictionaries() {
-	return DictionariesList;
+std::vector<Dict> Dictionaries(not_null<Main::Session*> session) {
+	return DictionariesListFrom(session)
+		? DictionariesList
+		: std::vector<Dict>();
 }
 
 rpl::producer<> DictionariesChanged() {

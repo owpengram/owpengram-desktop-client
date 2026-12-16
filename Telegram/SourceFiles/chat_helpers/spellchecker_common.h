@@ -32,7 +32,7 @@ bool UnpackDictionary(const QString &path, int langId);
 bool RemoveDictionary(int langId);
 [[nodiscard]] bool IsEn(int langId);
 
-std::vector<Dict> Dictionaries();
+std::vector<Dict> Dictionaries(not_null<Main::Session*> session);
 rpl::producer<> DictionariesChanged();
 [[nodiscard]] std::vector<Dict> DictionariesFromSystem();
 void RefreshDictionariesManifest(not_null<Main::Session*> session);

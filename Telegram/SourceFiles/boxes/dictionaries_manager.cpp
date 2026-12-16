@@ -374,7 +374,7 @@ void Inner::setupContent(
 				addRow(dict, (*systemRows)++);
 			}
 		}
-		for (const auto &dict : Spellchecker::Dictionaries()) {
+		for (const auto &dict : Spellchecker::Dictionaries(session)) {
 			if (!ranges::contains(*added, dict.id)) {
 				addRow(dict, content->count());
 			}
