@@ -10,6 +10,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "core/application.h"
 #include "lang/lang_keys.h"
 #include "main/main_account.h"
+#include "main/main_domain.h"
+#include "main/main_session.h"
 #include "mtproto/dedicated_file_loader.h"
 #include "storage/storage_cloud_blob.h"
 #include "ui/effects/animations.h"
@@ -35,6 +37,8 @@ using namespace Storage::CloudBlob;
 struct Set : public Blob {
 	QString previewPath;
 };
+
+constexpr auto kJoyPixelsSetId = 3;
 
 inline auto PreviewPath(int i) {
 	return u":/gui/emoji/set%1_preview.webp"_q.arg(i);
@@ -216,7 +220,18 @@ Inner::Inner(QWidget *parent, not_null<Main::Session*> session)
 void Inner::setupContent() {
 	const auto content = Ui::CreateChild<Ui::VerticalLayout>(this);
 
+	// OwpenGram: our servers' @tdhbcfiles has no JoyPixels set (its free
+	// license does not allow redistribution), so it is offered only on
+	// Telegram accounts, or where it is already on disk.
+	const auto telegram = Main::Domain::AccountIsTelegram(
+		&_session->account());
 	for (const auto &set : kSets) {
+		if (set.id == kJoyPixelsSetId
+			&& !telegram
+			&& set.id != CurrentSetId()
+			&& !SetIsReady(set.id)) {
+			continue;
+		}
 		content->add(object_ptr<Row>(content, _session, set));
 	}
 
