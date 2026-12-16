@@ -3207,6 +3207,7 @@ void ApiWrap::refreshFileReference(
 		request(MTPhelp_GetPremiumPromo());
 	}, [&](Data::FileOriginTranscriptionModels data) {
 		Core::App().speechCatalog().store().refreshReference(
+			_session,
 			data.documentId,
 			crl::guard(_session, std::move(handler)));
 	}, [&](Data::FileOriginWebPage data) {

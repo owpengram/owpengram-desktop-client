@@ -7,6 +7,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 */
 #pragma once
 
+#include "base/flat_set.h"
 #include "base/timer.h"
 #include "base/weak_ptr.h"
 #include "speech/speech_model_rules.h"
@@ -34,7 +35,7 @@ struct Progress {
 };
 
 [[nodiscard]] bool AutoDownload(not_null<Main::Session*> session);
-[[nodiscard]] QString ListPath();
+[[nodiscard]] QString ListPath(const QString &scope);
 [[nodiscard]] bool PrepareFolder();
 [[nodiscard]] bool WriteMetadata(const QString &path, const QByteArray &bytes);
 
@@ -49,7 +50,9 @@ public:
 	[[nodiscard]] rpl::producer<> installedChanges() const;
 
 	[[nodiscard]] bool downloaded(const QString &key) const;
-	[[nodiscard]] bool updateAvailable(const QString &key) const;
+	[[nodiscard]] bool updateAvailable(
+		not_null<Main::Session*> session,
+		const QString &key) const;
 	[[nodiscard]] bool usable(not_null<Main::Session*> session) const;
 	[[nodiscard]] Progress progress(const QString &key) const;
 	[[nodiscard]] rpl::producer<Progress> progressValue(
@@ -73,6 +76,7 @@ public:
 	void cancel(const QString &key);
 	void deleteAll(FnMut<void(bool ok)> done);
 	void refreshReference(
+		not_null<Main::Session*> session,
 		uint64 documentId,
 		FnMut<void(const Data::UpdatedFileReferences&)> done);
 
@@ -93,6 +97,7 @@ private:
 		Entry entry;
 		std::unique_ptr<FileLoader> loader;
 		not_null<Main::Session*> session;
+		QString scope;
 		QString path;
 		int64 ready = 0;
 		crl::time progressAt = 0;
@@ -107,6 +112,7 @@ private:
 	};
 	struct Download {
 		not_null<Main::Session*> session;
+		QString scope;
 		std::vector<Part> parts;
 		std::vector<FnMut<void(bool)>> waiters;
 		crl::time askedAt = 0;
@@ -118,11 +124,12 @@ private:
 		base::flat_map<QString, Waiters> loads;
 	};
 
-	[[nodiscard]] Main::Session *source() const;
+	[[nodiscard]] Main::Session *source(const QString &scope) const;
 	[[nodiscard]] const InstalledEntry *installedEntry(
 		const QString &key) const;
 	[[nodiscard]] Ids installedIds(const QString &key) const;
 	[[nodiscard]] std::optional<std::vector<Entry>> wanted(
+		const QString &scope,
 		const QString &key,
 		bool update) const;
 
@@ -137,20 +144,27 @@ private:
 		bool update,
 		FnMut<void(bool)> done);
 	void startDownload(
+		const QString &scope,
 		const QString &key,
 		const std::vector<Entry> &entries,
 		FnMut<void(bool)> done);
 	[[nodiscard]] bool clashes(const Entry &entry) const;
-	void startLoader(not_null<Main::Session*> session, const Entry &entry);
+	void startLoader(
+		not_null<Main::Session*> session,
+		const QString &scope,
+		const Entry &entry);
 	[[nodiscard]] Loader *lookup(uint64 id, uint64 serial);
 	void progressed(uint64 id, uint64 serial, int64 ready);
 	void transferred(uint64 id, uint64 serial);
 	void unpacked(uint64 id, uint64 serial, uint64 generation, bool ok);
 	void failed(uint64 id, uint64 serial);
 	void settle(const QString &key, uint64 id, bool ok, bool changed);
-	void askList();
-	void answered(bool fresh);
-	[[nodiscard]] bool finalize(const Entry &entry, const QString &part);
+	void askList(const QString &scope);
+	void answered(const QString &scope, bool fresh);
+	[[nodiscard]] bool finalize(
+		const Entry &entry,
+		const QString &scope,
+		const QString &part);
 	void publish(
 		bool changed,
 		std::vector<FnMut<void(bool)>> waiters,
@@ -182,11 +196,11 @@ private:
 	base::flat_map<QString, Waiters> _loads;
 	base::flat_map<not_null<Main::Session*>, rpl::lifetime> _watched;
 	base::Timer _stallTimer;
-	crl::time _lidAskedAt = 0;
+	base::flat_map<QString, crl::time> _lidAskedAt;
 	uint64 _lidChecked = 0;
 	uint64 _generation = 0;
 	uint64 _serial = 0;
-	bool _reasking = false;
+	base::flat_set<QString> _reasking;
 	rpl::event_stream<> _installedChanges;
 	rpl::event_stream<> _progressChanges;
 	rpl::lifetime _lifetime;

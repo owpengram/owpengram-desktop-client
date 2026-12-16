@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_domain.h"
 #include "main/main_session.h"
 #include "mtproto/facade.h"
+#include "owpengram/owpengram_servers.h"
 #include "settings.h"
 #include "speech/speech_native.h"
 #include "speech/speech_store.h"
@@ -38,11 +39,41 @@ constexpr auto kMaxRecordSize = qint64(4 * 1024 * 1024);
 	return QDateTime::currentMSecsSinceEpoch();
 }
 
-[[nodiscard]] Main::Session *SelectedSource() {
-	const auto account = Core::Quitting()
-		? nullptr
-		: Core::App().domain().maybeProductionAccount();
-	return account ? account->maybeSession() : nullptr;
+[[nodiscard]] bool HasInstalled(const ModelList &list) {
+	return ranges::any_of(list.models, [](const Model &model) {
+		return (model.installedId != 0);
+	});
+}
+
+[[nodiscard]] std::optional<Entry> EntryIn(
+		const ModelList &list,
+		const QString &key) {
+	const auto i = ranges::find_if(list.entries, [&](const Entry &entry) {
+		return !entry.superseded && (entry.key == key);
+	});
+	if (i == end(list.entries)) {
+		return std::nullopt;
+	}
+	return *i;
+}
+
+[[nodiscard]] std::optional<Entry> SpecialIn(
+		const ModelList &list,
+		int index) {
+	if (index < 0) {
+		return std::nullopt;
+	}
+	return list.entries[index];
+}
+
+[[nodiscard]] std::optional<Model> ModelIn(
+		const ModelList &list,
+		const QString &base) {
+	const auto i = list.routes.find(BaseLanguage(base));
+	if (i == end(list.routes)) {
+		return std::nullopt;
+	}
+	return list.models[i->second];
 }
 
 [[nodiscard]] QByteArray SerializeList(
@@ -201,10 +232,11 @@ QString VariantName(const QString &code) {
 
 Catalog::Catalog()
 : _version(LibraryVersion())
-, _store(std::make_unique<Store>(this))
-, _timer([=] { check(); }) {
+, _store(std::make_unique<Store>(this)) {
 	_store->installedChanges() | rpl::on_next([=] {
-		rebuild();
+		for (const auto &[key, scope] : _scopes) {
+			rebuild(scope.get());
+		}
 		_updates.fire({});
 	}, _lifetime);
 	if (_version > 0) {
@@ -220,9 +252,22 @@ Store &Catalog::store() const {
 	return *_store;
 }
 
+QString Catalog::scopeOf(not_null<Main::Session*> session) const {
+	const auto i = _sessionScopes.find(session);
+	return (i != end(_sessionScopes))
+		? i->second
+		: Owpengram::ServerScopeKeyForAccount(&session->account());
+}
+
 bool Catalog::supported(not_null<Main::Session*> session) const {
-	if (!_source || _empty) {
+	const auto scope = find(scopeOf(session));
+	if (!scope || !scope->source) {
 		return false;
+	} else if (scope->empty) {
+		// OwpenGram: a server without models still uses the installed ones.
+		if (scope->key.isEmpty() || !HasInstalled(scope->list)) {
+			return false;
+		}
 	}
 	const auto gate = session->appConfig().speechToText();
 	return (gate == u"enabled"_q)
@@ -266,81 +311,89 @@ rpl::producer<bool> Catalog::supportedValue(
 	}) | rpl::distinct_until_changed();
 }
 
-const ModelList &Catalog::list() const {
-	return _list;
+const ModelList &Catalog::list(not_null<Main::Session*> session) const {
+	return list(scopeOf(session));
+}
+
+const ModelList &Catalog::list(const QString &scope) const {
+	static const auto kEmpty = ModelList();
+	const auto found = find(scope);
+	return found ? found->list : kEmpty;
 }
 
 rpl::producer<> Catalog::updates() const {
 	return _updates.events();
 }
 
-Main::Session *Catalog::source() const {
-	return _source;
+Main::Session *Catalog::source(const QString &scope) const {
+	const auto found = find(scope);
+	return found ? found->source : nullptr;
 }
 
-int64 Catalog::fetchedAt() const {
-	return _record.fetchedAt;
+int64 Catalog::fetchedAt(const QString &scope) const {
+	const auto found = find(scope);
+	return found ? found->record.fetchedAt : 0;
 }
 
-std::optional<Entry> Catalog::entry(const QString &key) const {
-	const auto i = ranges::find_if(_list.entries, [&](const Entry &entry) {
-		return !entry.superseded && (entry.key == key);
-	});
-	if (i == end(_list.entries)) {
-		return std::nullopt;
-	}
-	return *i;
+std::optional<Entry> Catalog::entry(
+		const QString &scope,
+		const QString &key) const {
+	return EntryIn(list(scope), key);
 }
 
-std::optional<Entry> Catalog::vad() const {
-	if (_list.vad < 0) {
-		return std::nullopt;
-	}
-	return _list.entries[_list.vad];
+std::optional<Entry> Catalog::vad(const QString &scope) const {
+	const auto &found = list(scope);
+	return SpecialIn(found, found.vad);
 }
 
-std::optional<Entry> Catalog::languageIdentifier() const {
-	if (_list.languageIdentifier < 0) {
-		return std::nullopt;
-	}
-	return _list.entries[_list.languageIdentifier];
+std::optional<Entry> Catalog::languageIdentifier(
+		const QString &scope) const {
+	const auto &found = list(scope);
+	return SpecialIn(found, found.languageIdentifier);
 }
 
-std::optional<Model> Catalog::model(const QString &base) const {
-	const auto i = _list.routes.find(BaseLanguage(base));
-	if (i == end(_list.routes)) {
-		return std::nullopt;
-	}
-	return _list.models[i->second];
+std::optional<Model> Catalog::model(
+		not_null<Main::Session*> session,
+		const QString &base) const {
+	return ModelIn(list(session), base);
 }
 
-std::vector<QString> Catalog::variants(const QString &base) const {
-	const auto found = model(base);
+std::vector<QString> Catalog::variants(
+		not_null<Main::Session*> session,
+		const QString &base) const {
+	const auto found = model(session, base);
 	return found ? Variants(*found, base) : std::vector<QString>();
 }
 
 QString Catalog::chooseVariant(
+		not_null<Main::Session*> session,
 		const QString &base,
 		const QString &picked) const {
-	const auto found = model(base);
+	const auto found = model(session, base);
 	return found ? ChooseVariant(*found, base, picked) : BaseLanguage(base);
 }
 
-void Catalog::refresh() {
-	if (_source && !_requestId && crl::now() >= _guardUntil) {
-		_explicit = true;
-		check();
+void Catalog::refresh(not_null<Main::Session*> session) {
+	const auto scope = find(scopeOf(session));
+	if (scope
+		&& scope->source
+		&& !scope->requestId
+		&& crl::now() >= scope->guardUntil) {
+		scope->explicitly = true;
+		check(scope);
 	}
 }
 
 void Catalog::refreshReferences(
+		const QString &scope,
 		FnMut<void(const Data::UpdatedFileReferences&)> done) {
-	if (!_source) {
+	const auto found = find(scope);
+	if (!found || !found->source) {
 		done(Data::UpdatedFileReferences());
 		return;
 	}
-	_waiters.push_back(std::move(done));
-	check();
+	found->waiters.push_back(std::move(done));
+	check(found);
 }
 
 std::optional<Catalog::Record> Catalog::ParseRecord(const QByteArray &bytes) {
@@ -384,13 +437,58 @@ QByteArray Catalog::SerializeRecord(const Record &record) {
 	return result;
 }
 
+Catalog::Scope *Catalog::find(const QString &key) const {
+	const auto i = _scopes.find(key);
+	return (i != end(_scopes)) ? i->second.get() : nullptr;
+}
+
+void Catalog::ensure(const QString &key) {
+	if (find(key)) {
+		return;
+	}
+	const auto raw = _scopes.emplace(
+		key,
+		std::make_unique<Scope>()).first->second.get();
+	raw->key = key;
+	raw->timer.setCallback([=] { check(raw); });
+	load(raw);
+}
+
+Main::Session *Catalog::selected(const QString &key) const {
+	if (Core::Quitting()) {
+		return nullptr;
+	}
+	const auto production = [&](Main::Account *account) {
+		const auto session = account ? account->maybeSession() : nullptr;
+		return (session
+			&& !account->mtp().isTestMode()
+			&& (scopeOf(session) == key))
+			? session
+			: nullptr;
+	};
+	auto &domain = Core::App().domain();
+	if (const auto session = production(domain.maybeProductionAccount())) {
+		return session;
+	}
+	for (const auto &[index, account] : domain.accounts()) {
+		if (const auto session = production(account.get())) {
+			return session;
+		}
+	}
+	return nullptr;
+}
+
 void Catalog::start() {
 	_store->start();
-	load();
+
+	// OwpenGram: the old shared cache may hold any server's list.
+	QFile::remove(Folder() + u"list"_q);
 
 	Core::App().settings().proxy().connectionTypeChanges(
 	) | rpl::on_next([=] {
-		check();
+		for (const auto &[key, scope] : _scopes) {
+			check(scope.get());
+		}
 	}, _lifetime);
 
 	auto &domain = Core::App().domain();
@@ -399,12 +497,12 @@ void Catalog::start() {
 		domain.accountsChanges()
 	) | rpl::on_next([=] {
 		watchAccounts();
-		selectSource();
+		selectSources();
 	}, _lifetime);
 }
 
-void Catalog::load() {
-	auto file = QFile(ListPath());
+void Catalog::load(not_null<Scope*> scope) {
+	auto file = QFile(ListPath(scope->key));
 	if (!file.open(QIODevice::ReadOnly)) {
 		return;
 	}
@@ -412,17 +510,17 @@ void Catalog::load() {
 		? ParseRecord(file.readAll())
 		: std::nullopt;
 	if (record) {
-		apply(*record);
+		apply(scope, *record);
 	} else {
 		LOG(("Speech Error: the model list cache is malformed."));
 	}
 }
 
-void Catalog::write() const {
-	const auto bytes = SerializeRecord(_record);
+void Catalog::write(not_null<const Scope*> scope) const {
+	const auto bytes = SerializeRecord(scope->record);
 	if (bytes.size() > kMaxRecordSize
 		|| !PrepareFolder()
-		|| !WriteMetadata(ListPath(), bytes)) {
+		|| !WriteMetadata(ListPath(scope->key), bytes)) {
 		LOG(("Speech Error: could not write the model list cache."));
 	}
 }
@@ -432,25 +530,51 @@ void Catalog::watchAccounts() {
 	for (const auto &[index, account] : Core::App().domain().accounts()) {
 		account->sessionChanges(
 		) | rpl::on_next([=] {
-			selectSource();
+			selectSources();
 		}, _accountsLifetime);
 	}
 }
 
-void Catalog::selectSource() {
-	const auto session = SelectedSource();
-	if (_source == session) {
+void Catalog::selectSources() {
+	_sessionScopes.clear();
+	for (const auto &[index, account] : Core::App().domain().accounts()) {
+		if (const auto session = account->maybeSession()) {
+			const auto key = Owpengram::ServerScopeKeyForAccount(
+				account.get());
+			_sessionScopes.emplace(session, key);
+			ensure(key);
+		}
+	}
+	auto scopes = std::vector<not_null<Scope*>>();
+	scopes.reserve(_scopes.size());
+	for (const auto &[key, scope] : _scopes) {
+		scopes.push_back(scope.get());
+	}
+	const auto weak = base::make_weak(this);
+	for (const auto scope : scopes) {
+		selectSource(scope);
+		if (!weak) {
+			return;
+		}
+	}
+}
+
+void Catalog::selectSource(not_null<Scope*> scope) {
+	const auto session = selected(scope->key);
+	if (scope->source == session) {
 		return;
 	}
-	_api.reset();
-	_requestId = 0;
-	_source = session;
-	if (_source) {
-		_api.emplace(&_source->mtp());
+	scope->api.reset();
+	scope->requestId = 0;
+	scope->source = session;
+	if (session) {
+		scope->api.emplace(&session->mtp());
 	}
-	rebuild();
-	auto waiters = _source ? std::vector<Waiter>() : base::take(_waiters);
-	check();
+	rebuild(scope);
+	auto waiters = session
+		? std::vector<Waiter>()
+		: base::take(scope->waiters);
+	check(scope);
 	const auto weak = base::make_weak(this);
 	for (auto &waiter : waiters) {
 		waiter(Data::UpdatedFileReferences());
@@ -460,98 +584,103 @@ void Catalog::selectSource() {
 	}
 }
 
-void Catalog::check() {
-	if (Core::Quitting() || !_source || _requestId) {
-		_timer.cancel();
+void Catalog::check(not_null<Scope*> scope) {
+	if (Core::Quitting() || !scope->source || scope->requestId) {
+		scope->timer.cancel();
 		return;
-	} else if (SelectedSource() != _source) {
+	} else if (selected(scope->key) != scope->source) {
 		crl::on_main(this, [=] {
-			selectSource();
+			selectSource(scope);
 		});
 		return;
 	}
+	const auto &record = scope->record;
 	const auto wall = WallNow();
-	const auto due = (_explicit || !_waiters.empty())
+	const auto due = (scope->explicitly || !scope->waiters.empty())
 		? wall
 		: ListRefreshAt({
-			.fetchedAt = _record.fetchedAt,
-			.appVersion = _record.appVersion,
-			.libraryVersion = _record.libraryVersion,
-			.empty = _empty,
+			.fetchedAt = record.fetchedAt,
+			.appVersion = record.appVersion,
+			.libraryVersion = record.libraryVersion,
+			.empty = scope->empty,
 		}, AppVersion, _version, wall);
 	const auto delay = std::max(
 		crl::time(due - wall),
-		_guardUntil - crl::now());
+		scope->guardUntil - crl::now());
 	if (delay > 0) {
-		_timer.callOnce(std::min(delay, crl::time(kListRefresh)));
-	} else if (_source->mtp().dcstate() != MTP::ConnectedState) {
-		_timer.callOnce(kListRequestInterval);
+		scope->timer.callOnce(std::min(delay, crl::time(kListRefresh)));
+	} else if (scope->source->mtp().dcstate() != MTP::ConnectedState) {
+		scope->timer.callOnce(kListRequestInterval);
 	} else {
-		send();
+		send(scope);
 	}
 }
 
-void Catalog::send() {
-	_guardUntil = crl::now() + kListRequestInterval;
-	_requestId = _api->request(MTPmessages_GetTranscriptionModels(
-		MTP_int(_version)
-	)).done([=](const MTPVector<MTPTranscriptionModel> &result) {
-		_requestId = 0;
-		received(result);
+void Catalog::send(not_null<Scope*> scope) {
+	scope->guardUntil = crl::now() + kListRequestInterval;
+	scope->requestId = scope->api->request(
+		MTPmessages_GetTranscriptionModels(MTP_int(_version))
+	).done([=](const MTPVector<MTPTranscriptionModel> &result) {
+		scope->requestId = 0;
+		received(scope, result);
 	}).fail([=](const MTP::Error &error) {
-		_requestId = 0;
-		failed(error);
+		scope->requestId = 0;
+		failed(scope, error);
 	}).handleAllErrors().send();
 }
 
-void Catalog::received(const MTPVector<MTPTranscriptionModel> &list) {
-	_explicit = false;
-	apply({
+void Catalog::received(
+		not_null<Scope*> scope,
+		const MTPVector<MTPTranscriptionModel> &list) {
+	scope->explicitly = false;
+	apply(scope, {
 		.list = list,
 		.fetchedAt = WallNow(),
 		.appVersion = AppVersion,
 		.libraryVersion = _version,
 	});
-	write();
-	rebuild();
-	notify(true);
+	write(scope);
+	rebuild(scope);
+	notify(scope, true);
 }
 
-void Catalog::failed(const MTP::Error &error) {
+void Catalog::failed(not_null<Scope*> scope, const MTP::Error &error) {
 	LOG(("Speech Error: model list request failed, %1 %2."
 		).arg(error.code()
 		).arg(error.type()));
-	_explicit = false;
+	scope->explicitly = false;
 	if (!MTP::IsTemporaryError(error) && error.code() != 401) {
-		received(MTP_vector<MTPTranscriptionModel>());
+		received(scope, MTP_vector<MTPTranscriptionModel>());
 		return;
 	} else if (MTP::IsFloodError(error)) {
-		_guardUntil = std::max(_guardUntil, crl::now() + FloodWait(error));
+		scope->guardUntil = std::max(
+			scope->guardUntil,
+			crl::now() + FloodWait(error));
 	}
-	notify(false);
+	notify(scope, false);
 }
 
-void Catalog::apply(Record record) {
-	_record = std::move(record);
-	_entries = ListedEntries(_record.list);
+void Catalog::apply(not_null<Scope*> scope, Record record) {
+	scope->record = std::move(record);
+	scope->entries = ListedEntries(scope->record.list);
 }
 
-void Catalog::rebuild() {
-	_list = _source
-		? BuildModelList(_entries, _store->installed())
+void Catalog::rebuild(not_null<Scope*> scope) {
+	scope->list = scope->source
+		? BuildModelList(scope->entries, _store->installed())
 		: ModelList();
-	_empty = !ranges::contains(
-		_list.entries,
+	scope->empty = !ranges::contains(
+		scope->list.entries,
 		EntryKind::Recognizer,
 		&Entry::kind);
 }
 
-void Catalog::notify(bool answered) {
-	auto waiters = base::take(_waiters);
+void Catalog::notify(not_null<Scope*> scope, bool answered) {
+	auto waiters = base::take(scope->waiters);
 	const auto references = (answered && !waiters.empty())
-		? Data::GetFileReferences(_record.list)
+		? Data::GetFileReferences(scope->record.list)
 		: Data::UpdatedFileReferences();
-	check();
+	check(scope);
 	const auto weak = base::make_weak(this);
 	for (auto &waiter : waiters) {
 		waiter(references);

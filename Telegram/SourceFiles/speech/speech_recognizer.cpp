@@ -37,7 +37,7 @@ constexpr auto kIdentifierWindowMs = 30 * 1000;
 [[nodiscard]] RouteContext Context(not_null<Main::Session*> session) {
 	return {
 		.candidates = KeyboardCandidates(Platform::KeyboardLanguages()),
-		.enabled = EnabledLanguages(),
+		.enabled = EnabledLanguages(session),
 		.downloaded = [](const QString &key) {
 			return Core::App().speechCatalog().store().downloaded(key);
 		},
@@ -82,8 +82,10 @@ void Normalize(gsl::span<const int16> samples, std::vector<float> &out) {
 	}
 }
 
-std::vector<QString> Codes(const Route &route) {
-	const auto &models = Core::App().speechCatalog().list().models;
+std::vector<QString> Codes(
+		not_null<Main::Session*> session,
+		const Route &route) {
+	const auto &models = Core::App().speechCatalog().list(session).models;
 	const auto i = ranges::find(models, route.key, &Model::key);
 	auto result = std::vector<QString>();
 	for (const auto &base : route.bases) {
@@ -173,7 +175,9 @@ Recognizer::Recognizer(not_null<Main::Session*> session)
 	_shared->swr = MakeResampler();
 	_shared->broken = !_shared->swr;
 
-	auto route = InitialRoute(Core::App().speechCatalog().list(), _context);
+	auto route = InitialRoute(
+		Core::App().speechCatalog().list(session),
+		_context);
 	if (!route) {
 		_acquired = true;
 		_state = State::Unavailable;
@@ -208,7 +212,7 @@ bool Recognizer::Ready(not_null<Main::Session*> session) {
 	}
 	const auto context = Context(session);
 	const auto route = InitialRoute(
-		Core::App().speechCatalog().list(),
+		Core::App().speechCatalog().list(session),
 		context);
 	return route && context.downloaded(route->key);
 }
@@ -278,7 +282,7 @@ float64 Recognizer::resume() {
 
 void Recognizer::pick(const QString &base) {
 	const auto &catalog = Core::App().speechCatalog();
-	const auto model = catalog.model(base);
+	const auto model = catalog.model(_session, base);
 	if (!_locked || _stopped || !model) {
 		return;
 	}
@@ -358,7 +362,7 @@ bool Recognizer::finished() const {
 void Recognizer::startRoute(Route route, QString shown) {
 	++_generation;
 	_route = std::move(route);
-	_codes = Codes(*_route);
+	_codes = Codes(_session, *_route);
 	_models = nullptr;
 	_acquired = false;
 	_state = State::Listening;
@@ -490,7 +494,7 @@ void Recognizer::tick() {
 }
 
 void Recognizer::check(bool final) {
-	const auto &list = Core::App().speechCatalog().list();
+	const auto &list = Core::App().speechCatalog().list(_session);
 	auto request = Check{
 		.model = _identifier,
 		.languages = Joined(
@@ -511,7 +515,7 @@ void Recognizer::confirm(const Verdict &verdict) {
 	if (!verdict.sure || _state == State::Unavailable) {
 		return;
 	}
-	const auto &list = Core::App().speechCatalog().list();
+	const auto &list = Core::App().speechCatalog().list(_session);
 	auto route = RouteFor(list, _context, *_route, verdict.language);
 	if (!route
 		|| (*route != *_route && !SwitchAllowed(verdict, _confirmed))) {
@@ -529,7 +533,7 @@ void Recognizer::settle(
 		decide();
 		return;
 	}
-	const auto &list = Core::App().speechCatalog().list();
+	const auto &list = Core::App().speechCatalog().list(_session);
 	auto route = std::optional<Route>();
 	if (verdict.sure) {
 		route = RouteFor(list, _context, *_route, verdict.language);

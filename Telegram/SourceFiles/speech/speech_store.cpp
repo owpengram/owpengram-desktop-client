@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/file_download.h"
 #include "ui/image/image_location.h"
 
+#include <QtCore/QCryptographicHash>
 #include <QtCore/QDateTime>
 #include <QtCore/QDir>
 
@@ -147,7 +148,11 @@ template <typename Downloads, typename Done>
 		const QString &name,
 		const QByteArray &bytes) {
 	const auto fields = QString::fromUtf8(bytes).split(u' ');
-	if (fields.size() != 4 || fields[3] != name) {
+	// OwpenGram: an optional fifth field names the installing server.
+	const auto scoped = (fields.size() == 5);
+	if ((fields.size() != 4 && !scoped)
+		|| fields[3] != name
+		|| (scoped && fields[4].isEmpty())) {
 		return std::nullopt;
 	}
 	auto idOk = false;
@@ -159,6 +164,7 @@ template <typename Downloads, typename Done>
 		.codes = std::vector<QString>(codes.begin(), codes.end()),
 		.fileName = name,
 		.document = { .id = id, .size = size },
+		.scope = scoped ? fields[4] : QString(),
 	};
 	if (!idOk || !id || !sizeOk || size <= 0 || size > kMaxDocumentSize
 		|| !ranges::all_of(codes, IsSafeCode)
@@ -168,15 +174,22 @@ template <typename Downloads, typename Done>
 	return result;
 }
 
-[[nodiscard]] bool WriteSidecar(const QString &name, const Entry &entry) {
+[[nodiscard]] bool WriteSidecar(
+		const QString &name,
+		const Entry &entry,
+		const QString &scope) {
 	const auto &codes = entry.codes;
-	const auto line = QString::number(entry.document.id)
+	auto line = QString::number(entry.document.id)
 		+ u' '
 		+ QString::number(entry.document.size)
 		+ u' '
 		+ QStringList(begin(codes), end(codes)).join(u',')
 		+ u' '
 		+ name;
+	if (!scope.isEmpty()) {
+		line += u' ';
+		line += scope;
+	}
 	return WriteMetadata(Folder() + name + IdSuffix(), line.toUtf8());
 }
 
@@ -306,8 +319,14 @@ bool AutoDownload(not_null<Main::Session*> session) {
 		Type::VoiceMessage) > 0;
 }
 
-QString ListPath() {
-	return Folder() + ListName();
+QString ListPath(const QString &scope) {
+	// OwpenGram: one cache per server, hashed since a host is no file name.
+	const auto suffix = scope.isEmpty()
+		? u"telegram"_q
+		: QString::fromLatin1(QCryptographicHash::hash(
+			scope.toUtf8(),
+			QCryptographicHash::Sha1).toHex());
+	return Folder() + ListName() + u'-' + suffix;
 }
 
 bool PrepareFolder() {
@@ -367,15 +386,19 @@ bool Store::downloaded(const QString &key) const {
 	return installedIds(key).model != 0;
 }
 
-bool Store::updateAvailable(const QString &key) const {
-	const auto entries = downloaded(key) ? wanted(key, true) : std::nullopt;
+bool Store::updateAvailable(
+		not_null<Main::Session*> session,
+		const QString &key) const {
+	const auto entries = downloaded(key)
+		? wanted(_catalog->scopeOf(session), key, true)
+		: std::nullopt;
 	return entries && !entries->empty();
 }
 
 bool Store::usable(not_null<Main::Session*> session) const {
 	return _catalog->supported(session)
 		&& (AutoDownload(session)
-			|| ranges::any_of(_catalog->list().models, [&](
+			|| ranges::any_of(_catalog->list(session).models, [&](
 					const Model &model) {
 				return downloaded(model.key);
 			}));
@@ -421,7 +444,10 @@ void Store::acquireRecognizer(
 		const QString &key,
 		FnMut<void(std::shared_ptr<const tinyasr_models>)> done) {
 	const auto routable = (KindOf(key) == EntryKind::Recognizer)
-		&& ranges::contains(_catalog->list().models, key, &Model::key);
+		&& ranges::contains(
+			_catalog->list(session).models,
+			key,
+			&Model::key);
 	if (!routable) {
 		done(nullptr);
 		return;
@@ -435,12 +461,14 @@ void Store::acquireLanguageIdentifier(
 		not_null<Main::Session*> session,
 		FnMut<void(std::shared_ptr<const TinylidModel>)> done) {
 	const auto now = crl::now();
+	const auto scope = _catalog->scopeOf(session);
 	const auto age = QDateTime::currentMSecsSinceEpoch()
-		- _catalog->fetchedAt();
+		- _catalog->fetchedAt(scope);
+	auto &askedAt = _lidAskedAt[scope];
 	if (age >= kLanguageIdentifierCheck
-		&& (!_lidAskedAt || now - _lidAskedAt >= kLanguageIdentifierCheck)) {
-		_lidAskedAt = now;
-		_catalog->refresh();
+		&& (!askedAt || now - askedAt >= kLanguageIdentifierCheck)) {
+		askedAt = now;
+		_catalog->refresh(session);
 	}
 	acquire(session, LanguageIdentifierKey(), [done = std::move(done)](
 			Owner owner) mutable {
@@ -509,6 +537,7 @@ void Store::deleteAll(FnMut<void(bool ok)> done) {
 }
 
 void Store::refreshReference(
+		not_null<Main::Session*> session,
 		uint64 documentId,
 		FnMut<void(const Data::UpdatedFileReferences&)> done) {
 	const auto loader = _loaders.find(documentId);
@@ -525,11 +554,11 @@ void Store::refreshReference(
 	}
 	if (allowed) {
 		loader->second.references.push_back(std::move(done));
-		askList();
+		askList(loader->second.scope);
 		return;
 	}
 	auto references = Data::UpdatedFileReferences();
-	for (const auto &entry : _catalog->list().entries) {
+	for (const auto &entry : _catalog->list(session).entries) {
 		if (entry.document.id == documentId) {
 			references.data.emplace(
 				Data::DocumentFileLocationId{ documentId },
@@ -539,16 +568,19 @@ void Store::refreshReference(
 	done(references);
 }
 
-void Store::askList() {
+void Store::askList(const QString &scope) {
 	armStalls();
-	if (std::exchange(_reasking, true)) {
+	if (!_reasking.emplace(scope).second) {
 		return;
 	}
-	_catalog->refreshReferences(crl::guard(this, [=](
+	_catalog->refreshReferences(scope, crl::guard(this, [=](
 			const Data::UpdatedFileReferences &references) {
-		_reasking = false;
+		_reasking.remove(scope);
 		auto handlers = std::vector<ReferencesHandler>();
 		for (auto &[id, loader] : _loaders) {
+			if (loader.scope != scope) {
+				continue;
+			}
 			for (auto &handler : base::take(loader.references)) {
 				handlers.push_back(std::move(handler));
 			}
@@ -556,12 +588,12 @@ void Store::askList() {
 		for (auto &handler : handlers) {
 			handler(references);
 		}
-		answered(!references.data.empty());
+		answered(scope, !references.data.empty());
 	}));
 }
 
-Main::Session *Store::source() const {
-	const auto result = _catalog->source();
+Main::Session *Store::source(const QString &scope) const {
+	const auto result = _catalog->source(scope);
 	return (result && result->account().maybeSession() == result)
 		? result
 		: nullptr;
@@ -586,6 +618,7 @@ Store::Ids Store::installedIds(const QString &key) const {
 }
 
 std::optional<std::vector<Entry>> Store::wanted(
+		const QString &scope,
 		const QString &key,
 		bool update) const {
 	auto result = std::vector<Entry>();
@@ -594,15 +627,18 @@ std::optional<std::vector<Entry>> Store::wanted(
 			const InstalledEntry *installed) {
 		if (!listed) {
 			return (installed != nullptr);
+		} else if (installed && installed->scope != scope) {
+			// OwpenGram: another server's file is used, never replaced.
+			return true;
 		} else if (!installed
 			|| (update && installed->document.id != listed->document.id)) {
 			result.push_back(std::move(*listed));
 		}
 		return true;
 	};
-	const auto ok = add(_catalog->entry(key), installedEntry(key))
+	const auto ok = add(_catalog->entry(scope, key), installedEntry(key))
 		&& ((KindOf(key) != EntryKind::Recognizer)
-			|| add(_catalog->vad(), installedEntry(VadKey())));
+			|| add(_catalog->vad(scope), installedEntry(VadKey())));
 	return ok ? std::make_optional(std::move(result)) : std::nullopt;
 }
 
@@ -642,20 +678,21 @@ void Store::acquire(
 		done({});
 		return;
 	}
+	const auto scope = _catalog->scopeOf(session);
 	const auto autoDownload = AutoDownload(session);
 	if (downloaded(key)) {
 		const auto lid = (KindOf(key) == EntryKind::LanguageIdentifier);
 		const auto outdated = (autoDownload || lid)
-			? wanted(key, true)
+			? wanted(scope, key, true)
 			: std::nullopt;
 		if (outdated && !outdated->empty()) {
-			startDownload(key, *outdated, nullptr);
+			startDownload(scope, key, *outdated, nullptr);
 		}
 		load(key, std::move(done));
 		return;
 	}
 	const auto entries = autoDownload
-		? wanted(key, true)
+		? wanted(scope, key, true)
 		: _downloads.contains(key)
 		? std::make_optional(std::vector<Entry>())
 		: std::nullopt;
@@ -663,14 +700,17 @@ void Store::acquire(
 		done({});
 		return;
 	}
-	startDownload(key, *entries, crl::guard(this, [=, done = std::move(done)](
-			bool ok) mutable {
-		if (ok) {
-			load(key, std::move(done));
-		} else {
-			done({});
-		}
-	}));
+	startDownload(
+		scope,
+		key,
+		*entries,
+		crl::guard(this, [=, done = std::move(done)](bool ok) mutable {
+			if (ok) {
+				load(key, std::move(done));
+			} else {
+				done({});
+			}
+		}));
 }
 
 void Store::request(
@@ -678,23 +718,25 @@ void Store::request(
 		QString key,
 		bool update,
 		FnMut<void(bool)> done) {
+	const auto scope = _catalog->scopeOf(session);
 	const auto entries = _catalog->supported(session)
-		? wanted(key, update)
+		? wanted(scope, key, update)
 		: std::nullopt;
 	if (!entries) {
 		done(false);
 	} else if (entries->empty()) {
 		done(true);
 	} else {
-		startDownload(key, *entries, std::move(done));
+		startDownload(scope, key, *entries, std::move(done));
 	}
 }
 
 void Store::startDownload(
+		const QString &scope,
 		const QString &key,
 		const std::vector<Entry> &entries,
 		FnMut<void(bool)> done) {
-	const auto session = source();
+	const auto session = source(scope);
 	const auto conflicts = [&](const Entry &entry) {
 		return clashes(entry) || ranges::any_of(entries, [&](
 				const Entry &other) {
@@ -716,14 +758,17 @@ void Store::startDownload(
 		&& !entries.empty()
 		&& !ranges::any_of(entries, conflicts)
 		&& PrepareFolder()) {
-		i = _downloads.emplace(key, Download{ .session = session }).first;
+		i = _downloads.emplace(key, Download{
+			.session = session,
+			.scope = scope,
+		}).first;
 		for (const auto &entry : entries) {
 			i->second.parts.push_back({
 				.key = entry.key,
 				.id = entry.document.id,
 				.size = entry.document.size,
 			});
-			startLoader(session, entry);
+			startLoader(session, scope, entry);
 		}
 		watch(session);
 		crl::on_main(this, [=] {
@@ -747,6 +792,7 @@ bool Store::clashes(const Entry &entry) const {
 
 void Store::startLoader(
 		not_null<Main::Session*> session,
+		const QString &scope,
 		const Entry &entry) {
 	const auto id = entry.document.id;
 	if (_loaders.contains(id)) {
@@ -798,6 +844,7 @@ void Store::startLoader(
 		.entry = entry,
 		.loader = std::move(loader),
 		.session = session,
+		.scope = scope,
 		.path = path,
 		.progressAt = crl::now(),
 		.serial = serial,
@@ -849,8 +896,9 @@ void Store::unpacked(uint64 id, uint64 serial, uint64 generation, bool ok) {
 		QFile::remove(part);
 		return;
 	}
+	const auto scope = lookup(id, serial)->scope;
 	const auto entry = _loaders.take(id)->entry;
-	const auto installed = ok && finalize(entry, part);
+	const auto installed = ok && finalize(entry, scope, part);
 	if (!installed) {
 		LOG(("Speech Error: could not install %1.").arg(id));
 		QFile::remove(part);
@@ -871,7 +919,7 @@ void Store::failed(uint64 id, uint64 serial) {
 }
 
 void Store::settle(const QString &key, uint64 id, bool ok, bool changed) {
-	auto reask = false;
+	auto reask = base::flat_set<QString>();
 	auto waiters = Take(_downloads, [&](Download &download) {
 		const auto part = ranges::find_if(download.parts, [&](
 				const Part &part) {
@@ -883,7 +931,8 @@ void Store::settle(const QString &key, uint64 id, bool ok, bool changed) {
 			part->finished = true;
 		} else if (!download.askedAt) {
 			download.askedAt = crl::now();
-			download.asking = reask = true;
+			download.asking = true;
+			reask.emplace(download.scope);
 		}
 		return ranges::all_of(download.parts, &Part::finished)
 			|| (!ok && !download.asking);
@@ -891,13 +940,16 @@ void Store::settle(const QString &key, uint64 id, bool ok, bool changed) {
 	refreshOwners();
 	const auto weak = base::make_weak(this);
 	publish(changed, std::move(waiters), ok);
-	if (reask && weak) {
-		askList();
+	for (const auto &scope : reask) {
+		if (!weak) {
+			return;
+		}
+		askList(scope);
 	}
 }
 
-void Store::answered(bool fresh) {
-	const auto &entries = _catalog->list().entries;
+void Store::answered(const QString &scope, bool fresh) {
+	const auto &entries = _catalog->list(scope).entries;
 	const auto restart = [&](const Download &download) {
 		return ranges::all_of(download.parts, [&](const Part &part) {
 			if (part.finished) {
@@ -912,17 +964,22 @@ void Store::answered(bool fresh) {
 			if (!fresh || offered == end(entries) || clashes(*offered)) {
 				return false;
 			}
-			startLoader(download.session, *offered);
+			startLoader(download.session, scope, *offered);
 			return true;
 		});
 	};
 	auto waiters = Take(_downloads, [&](Download &download) {
-		return base::take(download.asking) && !restart(download);
+		return (download.scope == scope)
+			&& base::take(download.asking)
+			&& !restart(download);
 	});
 	publish(false, std::move(waiters), false);
 }
 
-bool Store::finalize(const Entry &entry, const QString &part) {
+bool Store::finalize(
+		const Entry &entry,
+		const QString &scope,
+		const QString &part) {
 	const auto folder = Folder();
 	const auto i = FindInstalled(_installed, entry.key);
 	const auto taken = [&](const QString &name) {
@@ -948,7 +1005,7 @@ bool Store::finalize(const Entry &entry, const QString &part) {
 		_installed.erase(i);
 	}
 	if (!base::Platform::RenameWithOverwrite(part, path)
-		|| !WriteSidecar(name, entry)) {
+		|| !WriteSidecar(name, entry, scope)) {
 		QFile::remove(path);
 		return false;
 	}
@@ -956,6 +1013,7 @@ bool Store::finalize(const Entry &entry, const QString &part) {
 		.codes = entry.codes,
 		.fileName = name,
 		.document = { .id = entry.document.id, .size = entry.document.size },
+		.scope = scope,
 	});
 	return true;
 }
@@ -1094,12 +1152,15 @@ void Store::refreshOwners() {
 
 void Store::checkLanguageIdentifier() {
 	const auto key = LanguageIdentifierKey();
-	const auto session = source();
+	// OwpenGram: only the server that installed it updates it.
+	const auto installed = installedEntry(key);
+	const auto scope = installed ? installed->scope : QString();
+	const auto session = source(scope);
 	const auto outdated = (session
 		&& _catalog->supported(session)
 		&& downloaded(key)
 		&& !_downloads.contains(key))
-		? wanted(key, true)
+		? wanted(scope, key, true)
 		: std::nullopt;
 	if (!outdated
 		|| outdated->empty()
@@ -1107,7 +1168,7 @@ void Store::checkLanguageIdentifier() {
 		return;
 	}
 	_lidChecked = outdated->front().document.id;
-	startDownload(key, *outdated, nullptr);
+	startDownload(scope, key, *outdated, nullptr);
 }
 
 void Store::armStalls() {

@@ -71,14 +71,14 @@ rpl::producer<bool> VoiceOnDeviceValue(not_null<Main::Session*> session) {
 	}) | rpl::distinct_until_changed();
 }
 
-std::vector<QString> EnabledLanguages() {
+std::vector<QString> EnabledLanguages(not_null<Main::Session*> session) {
 	const auto &catalog = Core::App().speechCatalog();
 	const auto raw = Core::App().settings().readPref<QByteArray>(
 		kLanguagesKey);
 	auto result = std::vector<QString>();
 	for (const auto &part : raw.split(',')) {
 		const auto base = QString::fromUtf8(part);
-		const auto model = catalog.model(base);
+		const auto model = catalog.model(session, base);
 		if (model && catalog.store().downloaded(model->key)) {
 			result.push_back(base);
 		}

@@ -55,6 +55,7 @@ struct InstalledEntry {
 	std::vector<QString> fileCodes;
 	QString fileName;
 	Document document;
+	QString scope; // OwpenGram: the server that installed it, "" Telegram.
 };
 
 struct Entry {

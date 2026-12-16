@@ -193,7 +193,7 @@ void Transcriber::heard(Heard result) {
 		return store.downloaded(key);
 	};
 	const auto route = RecordedRoute(
-		catalog.list(),
+		catalog.list(session),
 		downloaded,
 		result.labels,
 		result.probabilities);
@@ -204,7 +204,7 @@ void Transcriber::heard(Heard result) {
 		finish(TranscriptionResult::Unavailable);
 		return;
 	}
-	const auto codes = Joined(Codes(*route));
+	const auto codes = Joined(Codes(session, *route));
 	_samples = std::move(result.samples);
 	store.acquireRecognizer(session, route->key, crl::guard(this, [=](
 			std::shared_ptr<const tinyasr_models> models) {

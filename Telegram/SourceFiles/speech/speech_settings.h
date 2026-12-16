@@ -22,7 +22,8 @@ void SetVoiceCloudChosen(bool cloud);
 [[nodiscard]] rpl::producer<bool> VoiceOnDeviceValue(
 	not_null<Main::Session*> session);
 
-[[nodiscard]] std::vector<QString> EnabledLanguages();
+[[nodiscard]] std::vector<QString> EnabledLanguages(
+	not_null<Main::Session*> session);
 void SetEnabledLanguages(const std::vector<QString> &bases);
 
 [[nodiscard]] QString PickedVariant(const QString &base);

@@ -154,7 +154,9 @@ private:
 
 [[nodiscard]] QByteArray Joined(const std::vector<QString> &bases);
 void Normalize(gsl::span<const int16> samples, std::vector<float> &out);
-[[nodiscard]] std::vector<QString> Codes(const Route &route);
+[[nodiscard]] std::vector<QString> Codes(
+	not_null<Main::Session*> session,
+	const Route &route);
 [[nodiscard]] std::vector<Recognizer::Unit> ParseUnits(
 	const QJsonValue &words);
 

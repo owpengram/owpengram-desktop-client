@@ -611,7 +611,9 @@ void VoiceLiveText::refresh(Composed value) {
 	const auto base = _recognizer->language();
 	_languageName = base.isEmpty()
 		? tr::lng_dictation_detecting(tr::now)
-		: (Core::App().speechCatalog().variants(base).size() > 1)
+		: (Core::App().speechCatalog().variants(
+			&_show->session(),
+			base).size() > 1)
 		? Speech::VariantName(_recognizer->variant())
 		: Speech::LanguageName(base);
 	_reset->setVisible(_paused && _original && !_styling);
@@ -1058,10 +1060,11 @@ void VoiceLiveText::showMenu() {
 	}, check(automatic));
 	const auto add = Ui::Menu::CreateAddActionCallback(menu);
 	const auto &catalog = Core::App().speechCatalog();
-	for (const auto &row : catalog.list().rows) {
+	const auto session = &_show->session();
+	for (const auto &row : catalog.list(session).rows) {
 		const auto base = row.base;
-		const auto variants = catalog.variants(base);
-		if (!catalog.model(base)) {
+		const auto variants = catalog.variants(session, base);
+		if (!catalog.model(session, base)) {
 			continue;
 		} else if (variants.size() < 2) {
 			menu->addAction(Speech::LanguageName(base), [=] {

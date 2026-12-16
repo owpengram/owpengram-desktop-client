@@ -304,8 +304,10 @@ void LayoutRight(
 	button->update();
 }
 
-void ToggleLanguage(const QString &base) {
-	auto bases = Speech::EnabledLanguages();
+void ToggleLanguage(
+		not_null<Main::Session*> session,
+		const QString &base) {
+	auto bases = Speech::EnabledLanguages(session);
 	const auto i = ranges::find(bases, base);
 	if (i != end(bases)) {
 		bases.erase(i);
@@ -316,6 +318,7 @@ void ToggleLanguage(const QString &base) {
 }
 
 [[nodiscard]] rpl::producer<QString> NameValue(
+		not_null<Main::Session*> session,
 		const QString &base,
 		bool variants) {
 	if (!variants) {
@@ -323,20 +326,26 @@ void ToggleLanguage(const QString &base) {
 	}
 	return ChoicesChanged() | rpl::map([=] {
 		const auto &catalog = Core::App().speechCatalog();
-		return Speech::VariantName(
-			catalog.chooseVariant(base, Speech::PickedVariant(base)));
+		return Speech::VariantName(catalog.chooseVariant(
+			session,
+			base,
+			Speech::PickedVariant(base)));
 	}) | rpl::distinct_until_changed();
 }
 
-void ShowVariants(not_null<Ui::IconButton*> toggle, const QString &base) {
+void ShowVariants(
+		not_null<Ui::IconButton*> toggle,
+		not_null<Main::Session*> session,
+		const QString &base) {
 	const auto &catalog = Core::App().speechCatalog();
 	const auto current = catalog.chooseVariant(
+		session,
 		base,
 		Speech::PickedVariant(base));
 	const auto popup = Ui::CreateChild<Ui::PopupMenu>(
 		toggle.get(),
 		st::popupMenuWithIcons);
-	for (const auto &code : catalog.variants(base)) {
+	for (const auto &code : catalog.variants(session, base)) {
 		popup->addAction(Speech::VariantName(code), [=] {
 			Speech::SetPickedVariant(base, code);
 		}, (code == current) ? &st::mediaPlayerMenuCheck : nullptr);
@@ -370,11 +379,11 @@ void AddLanguageRow(
 	const auto store = &catalog.store();
 	const auto key = model.key;
 	const auto downloaded = store->downloaded(key);
-	const auto update = downloaded && store->updateAvailable(key);
-	const auto variants = (catalog.variants(base).size() > 1);
+	const auto update = downloaded && store->updateAvailable(session, key);
+	const auto variants = (catalog.variants(session, base).size() > 1);
 	const auto button = container->add(object_ptr<LanguageButton>(
 		container,
-		NameValue(base, variants),
+		NameValue(session, base, variants),
 		st::settingsUpdateToggle,
 		downloaded));
 	AddSize(button, model.document.size);
@@ -409,7 +418,7 @@ void AddLanguageRow(
 			Speech::LanguageName(base)));
 		menu->show();
 		menu->setClickedCallback([=] {
-			ShowVariants(menu, base);
+			ShowVariants(menu, session, base);
 		});
 	}
 	button->setClickedCallback([=] {
@@ -418,7 +427,7 @@ void AddLanguageRow(
 		} else if (!downloaded) {
 			start();
 		} else {
-			ToggleLanguage(base);
+			ToggleLanguage(session, base);
 		}
 	});
 	const auto refresh = [=] {
@@ -482,8 +491,8 @@ void AddLanguageRows(
 		rows->clear();
 		const auto &catalog = Core::App().speechCatalog();
 		auto previous = QString();
-		for (const auto &row : catalog.list().rows) {
-			const auto model = catalog.model(row.base);
+		for (const auto &row : catalog.list(session).rows) {
+			const auto model = catalog.model(session, row.base);
 			if (!model) {
 				continue;
 			}
@@ -614,17 +623,18 @@ void DictationBox(
 	box->setWidth(st::boxWideWidth);
 	box->addButton(tr::lng_about_done(), [=] { box->closeBox(); });
 
-	auto &catalog = Core::App().speechCatalog();
-	catalog.refresh();
-
 	const auto content = box->verticalLayout();
 	const auto session = &show->session();
+
+	auto &catalog = Core::App().speechCatalog();
+	catalog.refresh(session);
+
 	const auto languages = content->lifetime().make_state<Languages>(
 		rpl::merge(
 			ChoicesChanged(),
 			catalog.updates()
-		) | rpl::map([] {
-			return Speech::EnabledLanguages();
+		) | rpl::map([=] {
+			return Speech::EnabledLanguages(session);
 		}));
 
 	Ui::AddSkip(content);
