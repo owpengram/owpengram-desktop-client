@@ -62,7 +62,7 @@ using namespace ::Intro::details;
 		if (const auto session = parent->maybeSession()) {
 			const auto iso = Countries::Instance().countryISO2ByPhone(
 				session->user()->phone());
-			if (!iso.isEmpty()) {
+			if (!iso.isEmpty() && !Countries::IsAnonymousNumbers(iso)) {
 				return iso;
 			}
 		}

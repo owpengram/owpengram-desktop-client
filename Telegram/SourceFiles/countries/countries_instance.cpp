@@ -311,7 +311,11 @@ QString CountriesInstance::countryNameByISO2(
 	}
 	const auto &listByISO2 = byISO2();
 	const auto i = listByISO2.constFind(iso);
-	return (i != listByISO2.cend()) ? (*i)->name : QString();
+	return (i != listByISO2.cend())
+		? (*i)->name
+		: IsAnonymousNumbers(iso)
+		? u"Anonymous Numbers"_q
+		: QString();
 }
 
 QString CountriesInstance::countryISO2ByPhone(const QString &phone) const {
@@ -331,6 +335,8 @@ QString CountriesInstance::flagEmojiByISO2(const QString &iso) const {
 	} else if (iso == u"FT"_q) {
 		return QString::fromUtf8(
 			"\xF0\x9F\x8F\xB4\xE2\x80\x8D\xE2\x98\xA0\xEF\xB8\x8F");
+	} else if (IsAnonymousNumbers(iso)) {
+		return QString::fromUtf8("\xF0\x9F\x8F\xB3\xEF\xB8\x8F");
 	}
 	auto result = QString(4, QChar(0xD83C));
 	result[1] = QChar(iso.front().unicode() - 'A' + 0xDDE6);
@@ -515,6 +521,10 @@ FormatResult CountriesInstance::format(FormatArgs args) const {
 
 rpl::producer<> CountriesInstance::updated() const {
 	return _updated.events();
+}
+
+bool IsAnonymousNumbers(const QString &iso2) {
+	return (iso2 == u"XO"_q);
 }
 
 CountriesInstance &Instance() {

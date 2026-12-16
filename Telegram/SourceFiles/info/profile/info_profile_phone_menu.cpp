@@ -115,6 +115,9 @@ bool IsCollectiblePhone(not_null<UserData*> user) {
 		u"fragment_prefixes"_q,
 		Strings{ u"888"_q });
 	const auto phone = user->phone();
+	if (phone.startsWith('0')) {
+		return false;
+	}
 	const auto proj = [&](const QString &p) {
 		return phone.startsWith(p);
 	};

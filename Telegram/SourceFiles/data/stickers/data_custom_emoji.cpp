@@ -11,6 +11,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/peers/edit_forum_topic_box.h" // MakeTopicIconEmoji.
 #include "chat_helpers/stickers_emoji_pack.h"
 #include "chat_helpers/stickers_lottie.h"
+#include "countries/countries_flags.h"
 #include "data/stickers/data_stickers.h"
 #include "data/data_channel.h"
 #include "data/data_document.h"
@@ -559,7 +560,9 @@ std::unique_ptr<Ui::Text::CustomEmoji> CustomEmojiManager::create(
 		Fn<void()> update,
 		SizeTag tag,
 		int sizeOverride) {
-	if (data.startsWith(ScaledSimplePrefix())) {
+	if (auto flag = Countries::TryMakeFlagEmoji(data)) {
+		return flag;
+	} else if (data.startsWith(ScaledSimplePrefix())) {
 		const auto text = data.mid(ScaledSimplePrefix().size());
 		const auto emoji = Ui::Emoji::Find(text);
 		Assert(emoji != nullptr);

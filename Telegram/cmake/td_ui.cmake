@@ -154,6 +154,8 @@ PRIVATE
     core/mime_type.cpp
     core/mime_type.h
 
+    countries/countries_flags.cpp
+    countries/countries_flags.h
     countries/countries_instance.cpp
     countries/countries_instance.h
 

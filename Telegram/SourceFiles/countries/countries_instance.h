@@ -77,6 +77,8 @@ private:
 
 CountriesInstance &Instance();
 
+[[nodiscard]] bool IsAnonymousNumbers(const QString &iso2);
+
 [[nodiscard]] QString ExtractPhoneCode(const QString &phone);
 [[nodiscard]] QVector<int> Groups(const QString &phone);
 

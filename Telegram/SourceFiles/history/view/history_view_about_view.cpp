@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/stickers_lottie.h"
 #include "core/click_handler_types.h"
 #include "core/ui_integration.h"
+#include "countries/countries_flags.h"
 #include "countries/countries_instance.h"
 #include "data/business/data_business_common.h"
 #include "data/stickers/data_custom_emoji.h"
@@ -414,12 +415,13 @@ auto GenerateNewPeerInfo(
 		auto entries = std::vector<AttributeTable::Entry>();
 		const auto country = user->phoneCountryCode();
 		if (!country.isEmpty()) {
-			const auto &countries = Countries::Instance();
-			const auto name = countries.countryNameByISO2(country);
-			const auto flag = countries.flagEmojiByISO2(country);
+			const auto name = Countries::Instance().countryNameByISO2(
+				country);
 			entries.push_back({
 				tr::lng_new_contact_phone_number(tr::now),
-				tr::bold(flag + QChar(0xA0) + name),
+				tr::bold(Countries::FlagWithEntities(
+					country
+				).append(QChar(0xA0)).append(name)),
 			});
 		}
 		const auto month = user->registrationMonth();
