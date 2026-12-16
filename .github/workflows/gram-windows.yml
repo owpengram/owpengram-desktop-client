@@ -115,33 +115,48 @@ jobs:
             !${{ env.OG_ROOT }}/Libraries/win64/tdesktop_rust/target
             !${{ env.OG_ROOT }}/Libraries/win64/qt_*
           key: ${{ steps.libs.outputs.cache-primary-key }}
+      - name: Configure the Desktop solution
+        shell: cmd
+        run: |
+          cd /d "%OG_ROOT%\desktop\Telegram"
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.44
+          if errorlevel 1 exit /b 1
+          call .\configure.bat x64 -D TDESKTOP_API_TEST=ON -D DESKTOP_APP_ENABLE_LTO=OFF -D CMAKE_CONFIGURATION_TYPES=Release -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF -D OWPENGRAM_BUILD=0
+          if errorlevel 1 exit /b 1
       - name: Build Windows x64 Release
         shell: pwsh
         run: |
           Set-Location "$env:OG_ROOT\desktop"
-          # Keep the project's Release flags. Limit both nested levels of parallelism.
-          $script = '.\scripts\build-windows.ps1'
-          $source = Get-Content -Raw $script
-          if (!$source.Contains(' /m /nr:false')) { throw 'Check MSBuild command' }
-          $source.Replace(' /m /nr:false', ' /m:1 /p:CL_MPCount=2 /nr:false') |
-            Set-Content -Encoding utf8 -NoNewline $script
+          $vs = & "$env:ProgramFiles\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+          $builder = Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe'
+          if (!(Test-Path $builder)) { throw 'Missing x64 MSBuild' }
+          # Omit the large compiler and linker debug records from this portable build.
+          Get-ChildItem out -Recurse -Filter *.vcxproj | ForEach-Object {
+            $path = $_.FullName
+            $xml = [IO.File]::ReadAllText($path)
+            $slim = $xml -replace '<DebugInformationFormat>[^<]*</DebugInformationFormat>', '<DebugInformationFormat>None</DebugInformationFormat>' -replace '<GenerateDebugInformation>[^<]*</GenerateDebugInformation>', '<GenerateDebugInformation>false</GenerateDebugInformation>'
+            if ($slim -ne $xml) { [IO.File]::WriteAllText($path, $slim) }
+          }
           $env:CMAKE_BUILD_PARALLEL_LEVEL = '2'
-          $env:_CL_ = '/MP2'
-          $env:_LINK_ = '/CGTHREADS:2'
-          Get-CimInstance Win32_PageFileUsage | Format-Table Name,AllocatedBaseSize,CurrentUsage
-          & pwsh -NoProfile -NonInteractive -File $script -Configuration Release -NoMonitor 2>&1 |
-            Where-Object { $_ -match 'error|failed|still running|^\[|EXE:' } |
-            ForEach-Object { $_ -replace '\b[0-9a-fA-F]{32}\b','***' }
-          if ($LASTEXITCODE -ne 0) {
-            $oom = Select-String -Path 'logs\*.log' -Pattern 'error C(3859|1076|1060)|paging file is too small' -Quiet
-            if (!$oom) { throw 'Desktop build failed' }
-            Write-Host 'Retrying the unfinished objects with one compiler process'
-            $env:_CL_ = '/MP1'
-            $env:_LINK_ = '/CGTHREADS:1'
-            $vs = & "$env:ProgramFiles\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
-            $msbuild = Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe'
-            & $msbuild out\Telegram.sln /t:Telegram /p:Configuration=Release /p:CL_MPCount=1 /m:1 /nr:false /v:errorsonly
-            if ($LASTEXITCODE) { throw 'Serial MSBuild failed' }
+          $env:_LINK_ = '/CGTHREADS:1 /INCREMENTAL:NO /DEBUG:NONE'
+          foreach ($jobs in @(2,1)) {
+            $env:_CL_ = "/MP$jobs"
+            $log = "$env:OG_ROOT\desktop\logs\msbuild-$jobs.log"
+            $argsList = @('out\Telegram.sln','/t:Telegram','/p:Configuration=Release',"/p:CL_MPCount=$jobs",'/m:1','/nr:false','/v:minimal')
+            $proc = Start-Process -FilePath $builder -ArgumentList $argsList -RedirectStandardOutput $log -RedirectStandardError "$log.stderr" -PassThru -NoNewWindow
+            while (!$proc.WaitForExit(60000)) {
+              $os = Get-CimInstance Win32_OperatingSystem
+              $drive = Get-PSDrive -Name ($env:OG_ROOT.Substring(0,1))
+              Write-Host ("Free RAM {0:N1} GB, free virtual memory {1:N1} GB, free disk {2:N1} GB" -f ($os.FreePhysicalMemory/1MB),($os.FreeVirtualMemory/1MB),($drive.Free/1GB))
+              Get-Content -LiteralPath $log -Tail 2
+            }
+            $proc.WaitForExit()
+            Get-Content -LiteralPath $log -Tail 15
+            Get-Content -LiteralPath "$log.stderr" -Tail 10
+            if ($proc.ExitCode -eq 0) { break }
+            if ($jobs -eq 1 -or !(Select-String -Path $log -Pattern 'error C(3859|1076|1060)|paging file is too small' -Quiet)) {
+              throw "MSBuild exited with code $($proc.ExitCode)"
+            }
           }
       - name: Package executable and checksum
         shell: pwsh
@@ -150,6 +165,13 @@ jobs:
           $exe = @("OwpenGram.exe", "Telegram.exe") | ForEach-Object { Join-Path $dir $_ } |
             Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
           if (!$exe) { throw "No release executable found" }
+          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
+          try {
+            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Expected an executable' }
+            $reader.BaseStream.Position = 0x3C
+            $reader.BaseStream.Position = $reader.ReadUInt32()
+            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Expected a Windows x64 PE' }
+          } finally { $reader.Dispose() }
           New-Item -ItemType Directory -Path dist | Out-Null
           Copy-Item -LiteralPath $exe -Destination dist\OwpenGram.exe
           $hash = (Get-FileHash dist\OwpenGram.exe -Algorithm SHA256).Hash
