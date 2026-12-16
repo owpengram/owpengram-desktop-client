@@ -130,72 +130,7 @@ jobs:
           $vs = "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise"
           $vc = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
           cmd.exe /d /c "call ""$vc"" -vcvars_ver=14.44 >nul && set" | ForEach-Object {
-            if ($_ -match '^([^=]+)=(.*)
-          $builder = Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe'
-          if (!(Test-Path $builder)) { throw 'Missing x64 MSBuild' }
-          # Omit the large compiler and linker debug records from this portable build.
-          Get-ChildItem out -Recurse -Filter *.vcxproj | ForEach-Object {
-            $path = $_.FullName
-            $xml = [IO.File]::ReadAllText($path)
-            $slim = $xml -replace '<DebugInformationFormat>[^<]*</DebugInformationFormat>', '<DebugInformationFormat>None</DebugInformationFormat>' -replace '<GenerateDebugInformation>[^<]*</GenerateDebugInformation>', '<GenerateDebugInformation>false</GenerateDebugInformation>'
-            if ($slim -ne $xml) { [IO.File]::WriteAllText($path, $slim) }
-          }
-          $env:CMAKE_BUILD_PARALLEL_LEVEL = '2'
-          $env:_LINK_ = '/CGTHREADS:1 /INCREMENTAL:NO /DEBUG:NONE'
-          foreach ($jobs in @(2,1)) {
-            $env:_CL_ = "/MP$jobs"
-            $log = "$env:OG_ROOT\desktop\logs\msbuild-$jobs.log"
-            $argsList = @('out\Telegram.sln','/t:Telegram','/p:Configuration=Release',"/p:CL_MPCount=$jobs",'/m:1','/nr:false','/v:minimal')
-            $proc = Start-Process -FilePath $builder -ArgumentList $argsList -RedirectStandardOutput $log -RedirectStandardError "$log.stderr" -PassThru -NoNewWindow
-            while (!$proc.WaitForExit(60000)) {
-              $os = Get-CimInstance Win32_OperatingSystem
-              $drive = Get-PSDrive -Name ($env:OG_ROOT.Substring(0,1))
-              Write-Host ("Free RAM {0:N1} GB, free virtual memory {1:N1} GB, free disk {2:N1} GB" -f ($os.FreePhysicalMemory/1MB),($os.FreeVirtualMemory/1MB),($drive.Free/1GB))
-              Get-Content -LiteralPath $log -Tail 2
-            }
-            $proc.WaitForExit()
-            Get-Content -LiteralPath $log -Tail 15
-            Get-Content -LiteralPath "$log.stderr" -Tail 10
-            if ($proc.ExitCode -eq 0) { break }
-            if ($jobs -eq 1 -or !(Select-String -Path $log -Pattern 'error C(3859|1076|1060)|paging file is too small' -Quiet)) {
-              throw "MSBuild exited with code $($proc.ExitCode)"
-            }
-          }
-      - name: Package executable and checksum
-        shell: pwsh
-        run: |
-          $dir = "$env:OG_ROOT\desktop\out\Release"
-          $exe = @("OwpenGram.exe", "Telegram.exe") | ForEach-Object { Join-Path $dir $_ } |
-            Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (!$exe) { throw "No release executable found" }
-          $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
-          try {
-            if ($reader.ReadUInt16() -ne 0x5A4D) { throw 'Expected an executable' }
-            $reader.BaseStream.Position = 0x3C
-            $reader.BaseStream.Position = $reader.ReadUInt32()
-            if ($reader.ReadUInt32() -ne 0x4550 -or $reader.ReadUInt16() -ne 0x8664) { throw 'Expected a Windows x64 PE' }
-          } finally { $reader.Dispose() }
-          New-Item -ItemType Directory -Path dist | Out-Null
-          Copy-Item -LiteralPath $exe -Destination dist\OwpenGram.exe
-          $hash = (Get-FileHash dist\OwpenGram.exe -Algorithm SHA256).Hash
-          "$hash  OwpenGram.exe" | Set-Content dist\SHA256SUMS.txt -Encoding ascii
-          "Commit $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
-          "SHA256 $hash" >> $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OwpenGram-GRAM-Windows-x64
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
-      - name: Report build errors
-        if: failure()
-        shell: pwsh
-        run: |
-          if ($env:OG_ROOT) {
-            Get-ChildItem "$env:OG_ROOT\desktop\logs\*.log" -ErrorAction SilentlyContinue |
-              ForEach-Object { Select-String -Path $_.FullName -Pattern 'error [A-Z]+[0-9]+|fatal:|error:|failed:|CMake Error|not recognized|not find|not found|denied' | Select-Object -Last 35 | ForEach-Object { $_.Line -replace '[a-fA-F0-9]{32}','***' }; Get-Content $_ -Tail 120 | ForEach-Object { $_ -replace '\b[0-9a-fA-F]{32}\b','***' } }
-          }
-) { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
+            if ($_ -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process') }
           }
           if ($LASTEXITCODE) { throw "Could not load the compiler environment" }
           $builder = Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe'
