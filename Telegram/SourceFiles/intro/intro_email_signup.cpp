@@ -124,6 +124,7 @@ void EmailSignupWidget::finished() {
 
 void EmailSignupWidget::cancelled() {
 	api().request(base::take(_sentRequest)).cancel();
+	_sending = false;
 }
 
 void EmailSignupWidget::submit() {
@@ -155,10 +156,21 @@ void EmailSignupWidget::submit() {
 	}).fail([=](const MTP::Error &error) {
 		sendCodeFail(error);
 	}).handleFloodErrors().send();
+	_sending = true;
+}
+
+rpl::producer<QString> EmailSignupWidget::nextButtonText() const {
+	return _sending.value(
+	) | rpl::map([=](bool sending) {
+		return sending
+			? tr::lng_contacts_loading()
+			: Step::nextButtonText();
+	}) | rpl::flatten_latest();
 }
 
 void EmailSignupWidget::sendCodeDone(const MTPauth_SentCode &result) {
 	_sentRequest = 0;
+	_sending = false;
 	result.match([&](const MTPDauth_sentCode &data) {
 		fillSentCodeData(data);
 		getData()->phone = _sentPhone;
@@ -187,11 +199,13 @@ void EmailSignupWidget::sendCodeDone(const MTPauth_SentCode &result) {
 void EmailSignupWidget::sendCodeFail(const MTP::Error &error) {
 	if (MTP::IsFloodError(error)) {
 		_sentRequest = 0;
+	_sending = false;
 		showEmailError(tr::lng_flood_error());
 		return;
 	}
 
 	_sentRequest = 0;
+	_sending = false;
 	auto &err = error.type();
 	if (err == u"PHONE_NUMBER_FLOOD"_q) {
 		Ui::show(Ui::MakeInformBox(tr::lng_error_phone_flood()));

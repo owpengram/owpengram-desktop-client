@@ -34,6 +34,7 @@ public:
 	void finished() override;
 	void cancelled() override;
 	void submit() override;
+	rpl::producer<QString> nextButtonText() const override;
 
 	bool hasBack() const override {
 		return true;
@@ -54,6 +55,9 @@ private:
 
 	QString _sentPhone;
 	mtpRequestId _sentRequest = 0;
+	// While auth.sendCode is out the Next button says so: the email is sent
+	// before the answer comes, which takes a few seconds.
+	rpl::variable<bool> _sending = false;
 
 };
 
