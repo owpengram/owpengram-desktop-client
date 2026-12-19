@@ -65,6 +65,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_app_config.h"
 #include "main/main_session.h"
 #include "owpengram/owpengram_product_names.h"
+#include "owpengram/owpengram_stars_refusals.h"
 #include "payments/payments_checkout_process.h"
 #include "payments/payments_form.h"
 #include "payments/payments_non_panel_process.h"
@@ -2504,9 +2505,28 @@ void GenericCreditsEntryBody(
 					ProcessReceivedSubscriptions(weak, session);
 				};
 				const auto fail = [=, s = box->uiShow()](const QString &e) {
-					s->showToast(e);
+					// OwpenGram: empty = a Stars refusal, already shown.
+					if (!e.isEmpty()) {
+						s->showToast(e);
+					}
 				};
-				Api::EditCreditsSubscription(session, s.id, true, done, fail);
+				// OwpenGram: BALANCE_TOO_LOW -> top up and retry once,
+				// STARS_PAID_ONLY -> buy-Stars options.
+				Owpengram::SendWithStarsTopup(
+					show,
+					s.subscription.credits,
+					SmallBalanceSubscription{
+						.name = peer ? peer->name() : s.title,
+					},
+					[=](Fn<void(const QString &)> fail) {
+						Api::EditCreditsSubscription(
+							session,
+							s.id,
+							true,
+							done,
+							fail);
+					},
+					fail);
 				return true;
 			});
 			label->setMarkedText(
@@ -2587,9 +2607,28 @@ void GenericCreditsEntryBody(
 				if ([[maybe_unused]] const auto strong = weak.get()) {
 					state->confirmButtonBusy = false;
 				}
-				show->showToast(e);
+				// OwpenGram: empty = a Stars refusal, already shown.
+				if (!e.isEmpty()) {
+					show->showToast(e);
+				}
 			};
-			Api::EditCreditsSubscription(session, s.id, false, done, fail);
+			// OwpenGram: BALANCE_TOO_LOW -> top up and retry once,
+			// STARS_PAID_ONLY -> buy-Stars options.
+			Owpengram::SendWithStarsTopup(
+				show,
+				s.subscription.credits,
+				SmallBalanceSubscription{
+					.name = peer ? peer->name() : s.title,
+				},
+				[=](Fn<void(const QString &)> fail) {
+					Api::EditCreditsSubscription(
+						session,
+						s.id,
+						false,
+						done,
+						fail);
+				},
+				fail);
 		}
 	};
 

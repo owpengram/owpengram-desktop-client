@@ -20,6 +20,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
 #include "mainwidget.h"
+#include "owpengram/owpengram_stars_refusals.h"
 #include "payments/payments_checkout_process.h" // NonPanelPaymentForm.
 #include "payments/payments_form.h"
 #include "settings/settings_credits_graphics.h"
@@ -91,6 +92,8 @@ void ProcessCreditsPayment(
 							std::max(form->starGiftPerUserLimit, 1),
 							tr::rich),
 					});
+				} else if (error->isEmpty()) {
+					// OwpenGram: a Stars refusal, already explained.
 				} else if (!Ui::ShowGiftErrorToast(show, *error)) {
 					show->showToast(*error);
 				}
@@ -101,7 +104,25 @@ void ProcessCreditsPayment(
 				onstack(CheckoutResult::Paid);
 			}
 		};
-		Ui::SendStarsForm(&show->session(), form, done);
+		// OwpenGram: BALANCE_TOO_LOW -> top up and retry once,
+		// STARS_PAID_ONLY -> buy-Stars options.
+		Owpengram::SendWithStarsTopup(
+			show,
+			form->invoice.credits,
+			Ui::SmallBalanceSourceFromForm(form),
+			[=](Fn<void(const QString &)> fail) {
+				Ui::SendStarsForm(
+					&show->session(),
+					form,
+					[=](std::optional<QString> error) {
+						if (error) {
+							fail(*error);
+						} else {
+							done(std::nullopt);
+						}
+					});
+			},
+			[=](const QString &error) { done(error); });
 	};
 	using namespace Settings;
 	auto source = Ui::SmallBalanceSourceFromForm(form);

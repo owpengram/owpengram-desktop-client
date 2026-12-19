@@ -24,6 +24,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "inline_bots/bot_attach_web_view.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_stars_refusals.h"
 #include "settings/settings_credits_graphics.h"
 #include "ui/boxes/confirm_box.h"
 #include "ui/controls/userpic_button.h"
@@ -214,6 +215,7 @@ void ConfirmSubscriptionBox(
 		std::optional<MTP::Sender> api;
 		Ui::RpWidget* saveButton = nullptr;
 		rpl::variable<bool> loading;
+		Fn<void()> retry; // OwpenGram: pay again after a top-up.
 	};
 	const auto state = box->lifetime().make_state<State>();
 
@@ -389,7 +391,17 @@ void ConfirmSubscriptionBox(
 			if (weak) {
 				state->api = std::nullopt;
 			}
-			show->showToast(id);
+			// OwpenGram: BALANCE_TOO_LOW -> top up and retry once,
+			// STARS_PAID_ONLY -> buy-Stars options.
+			const auto handled = Owpengram::HandleStarsRefusal(
+				Main::MakeSessionShow(show, session),
+				id,
+				amount,
+				Settings::SmallBalanceSubscription{ .name = name },
+				crl::guard(box, [=] { state->retry(); }));
+			if (!handled) {
+				show->showToast(id);
+			}
 			state->loading.force_assign(false);
 		}).send();
 		if (state->saveButton) {
@@ -420,6 +432,14 @@ void ConfirmSubscriptionBox(
 			Settings::SmallBalanceSubscription{ .name = name },
 			done);
 	});
+	state->retry = [=] {
+		if (state->api) {
+			return;
+		}
+		state->api.emplace(&session->mtp());
+		state->loading.force_assign(true);
+		sendCredits();
+	};
 
 	if (const auto saveButton = state->saveButton) {
 		using namespace Info::Statistics;

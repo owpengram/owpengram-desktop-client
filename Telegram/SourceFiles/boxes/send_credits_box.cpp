@@ -22,6 +22,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "lang/lang_keys.h"
 #include "main/session/session_show.h"
 #include "main/main_session.h"
+#include "owpengram/owpengram_stars_refusals.h"
 #include "payments/payments_checkout_process.h"
 #include "payments/payments_form.h"
 #include "settings/settings_credits_graphics.h"
@@ -308,6 +309,7 @@ void SendCreditsBox(
 	}
 	struct State {
 		rpl::variable<bool> confirmButtonBusy = false;
+		Fn<void()> sendStars; // OwpenGram: retry after a top-up.
 	};
 	const auto state = box->lifetime().make_state<State>();
 	const auto &stBox = st::giveawayGiftCodeBox;
@@ -389,6 +391,17 @@ void SendCreditsBox(
 			SendCreditsConfirmText(session, form.get()),
 			st::creditsBoxAbout),
 		style::al_top);
+	// OwpenGram: show the form's description (our server puts the
+	// "you have N bought Stars" note there), small and secondary.
+	if (!form->description.trimmed().isEmpty()) {
+		Ui::AddSkip(content);
+		box->addRow(
+			object_ptr<Ui::FlatLabel>(
+				box,
+				rpl::single(form->description.trimmed()),
+				st::creditsBoxAboutDivider),
+			style::al_top);
+	}
 	Ui::AddSkip(content);
 	Ui::AddSkip(content);
 
@@ -430,11 +443,20 @@ void SendCreditsBox(
 			} else if (id == u"BOT_PRECHECKOUT_TIMEOUT"_q) {
 				show->showToast(
 					tr::lng_payments_precheckout_stars_timeout(tr::now));
+			} else if (Owpengram::HandleStarsRefusal(
+					Main::MakeSessionShow(show, session),
+					id,
+					form->invoice.credits,
+					SmallBalanceSourceFromForm(form),
+					crl::guard(box, [=] { state->sendStars(); }))) {
+				// OwpenGram: BALANCE_TOO_LOW -> top up and retry once,
+				// STARS_PAID_ONLY -> buy-Stars options.
 			} else {
 				show->showToast(id);
 			}
 		}).send();
 	};
+	state->sendStars = sendStars;
 
 	const auto button = box->addButton(rpl::single(QString()), [=] {
 		Settings::MaybeRequestBalanceIncrease(

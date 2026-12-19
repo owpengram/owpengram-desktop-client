@@ -1961,6 +1961,8 @@ PRIVATE
     owpengram/owpengram_product_names.h
     owpengram/owpengram_servers.cpp
     owpengram/owpengram_servers.h
+    owpengram/owpengram_stars_refusals.cpp
+    owpengram/owpengram_stars_refusals.h
     owpengram/owpengram_updater.cpp
     owpengram/owpengram_updater.h
     mtproto/proxy_check.cpp
