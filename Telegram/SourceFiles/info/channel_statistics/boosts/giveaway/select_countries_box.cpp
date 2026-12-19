@@ -17,6 +17,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "ui/widgets/multi_select.h"
 #include "ui/wrap/slide_wrap.h"
 #include "ui/emoji_config.h"
+#include "ui/text/text_custom_emoji.h" // OwpenGram: TryMakeFlagEmoji result.
 #include "ui/painter.h"
 #include "ui/rect.h"
 #include "ui/vertical_list.h"
