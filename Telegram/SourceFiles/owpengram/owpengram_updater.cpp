@@ -581,6 +581,13 @@ bool StagePending(const QString &downloaded) {
 		LOG(("Update Error: cant move update to '%1'").arg(target));
 		return false;
 	}
+	if (Platform::IsLinux() && !InstalledByPackage()) {
+		// Runnable as is when it has to be put in place by hand.
+		QFile::setPermissions(target, QFile::permissions(target)
+			| QFile::ExeOwner
+			| QFile::ExeGroup
+			| QFile::ExeOther);
+	}
 
 	if (!CanReplaceBinary()) {
 		// Installed from HandleReadyButtonClick(), not at the next restart
