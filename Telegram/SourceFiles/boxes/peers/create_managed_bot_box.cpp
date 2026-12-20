@@ -482,6 +482,17 @@ void CreateManagedBotBox(
 				}
 			} else if (MTP::IsFloodError(error)) {
 				show->showToast(tr::lng_flood_error(tr::now));
+			} else if (type == u"MANAGER_PERMISSION_MISSING"_q) {
+				// OwpenGram: the manager bot has no Bot Management Mode (a
+				// keyboard button or Mini App reaches here without the deep
+				// link's canManageBots check), so say it as the deep link does.
+				const auto username = manager->username();
+				show->showToast(tr::lng_create_bot_no_manage(
+					tr::now,
+					lt_bot,
+					(username.isEmpty()
+						? manager->name()
+						: (u"@"_q + username))));
 			} else {
 				show->showToast(type);
 			}
