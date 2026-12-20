@@ -803,8 +803,8 @@ storiesComposeControls: ComposeControls(defaultComposeControls) {
 		inner: IconButton(storiesAttach) {
 			width: 42px;
 			height: 42px;
-			icon: icon {{ "chat/input_send_round", windowFgActive }};
-			iconOver: icon {{ "chat/input_send_round", windowFgActive }};
+			icon: icon {{ "chat/input_send", windowFgActive }}; // OwpenGram: neutral arrow, not the Telegram-logo plane
+			iconOver: icon {{ "chat/input_send", windowFgActive }}; // OwpenGram: neutral arrow, not the Telegram-logo plane
 			rippleAreaSize: 40px;
 			rippleAreaPosition: point(1px, 1px);
 		}
