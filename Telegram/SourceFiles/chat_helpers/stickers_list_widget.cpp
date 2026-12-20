@@ -3498,7 +3498,9 @@ void StickersListWidget::mouseMoveEvent(QMouseEvent *e) {
 void StickersListWidget::resizeEvent(QResizeEvent *e) {
 	_settings->moveToLeft(
 		(width() - _settings->width()) / 2,
-		height() / 3);
+		std::max(
+			height() / 3,
+			searchShortcutsTop() + st::stickerPanPadding));
 	if (!_megagroupSetAbout.isEmpty()) {
 		refreshMegagroupSetGeometry();
 	}
@@ -3557,6 +3559,7 @@ void StickersListWidget::setSection(Section section) {
 		: _mySets.empty()
 		? 0
 		: _mySets.front().stickers.size();
+	refreshSettingsVisibility();
 }
 
 void StickersListWidget::clearHeavyData() {
@@ -3577,6 +3580,12 @@ void StickersListWidget::refreshStickers() {
 		refreshMySets();
 		refreshFeaturedSets();
 		refreshSearchSets();
+		if (_mode == Mode::Full
+			&& _section == Section::Stickers
+			&& _mySets.empty()
+			&& !_officialSets.empty()) {
+			setSection(Section::Featured);
+		}
 	}
 	resizeToWidth(width());
 
@@ -3724,7 +3733,8 @@ void StickersListWidget::openSettings() {
 
 void StickersListWidget::refreshSettingsVisibility() {
 	const auto visible = _features.stickersSettings
-		&& (_section == Section::Stickers)
+		&& ((_section == Section::Stickers)
+			|| (_section == Section::Featured && _officialSets.empty()))
 		&& _mySets.empty()
 		&& !_isMasks;
 	_settings->setVisible(visible);
