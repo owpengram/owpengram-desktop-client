@@ -167,9 +167,16 @@ case "$ARCHS" in
     *arm64*x86_64*|*x86_64*arm64*) ok "Built $APP ($ARCHS)" ;;
     *) fail "Expected a universal binary, got: $ARCHS" ;;
 esac
-if LC_ALL=C grep -aq 344583e45741c457fe1862106095a5eb "$BIN"; then
-    if [ "$OWPENGRAM_BUILD" != "0" ]; then fail "The binary carries Telegram's TEST api_hash - refusing to package a release."; fi
-    warn "The binary carries Telegram's TEST api_hash (dev build)."
+# The test hash itself is always in the binary on purpose: mtp_instance.cpp
+# (kSelfHostedApiHash) sends it to self-hosted servers. What must not happen
+# is a release built WITH it as its Telegram credentials, so check the hash
+# the build was given, and that this hash really made it into the binary.
+TEST_API_HASH=344583e45741c457fe1862106095a5eb
+if [ "$TDESKTOP_API_HASH" = "$TEST_API_HASH" ]; then
+    if [ "$OWPENGRAM_BUILD" != "0" ]; then fail "Built with Telegram's TEST api_hash as its credentials - refusing to package a release."; fi
+    warn "Built with Telegram's TEST api_hash (dev build)."
+elif ! LC_ALL=C grep -aqF "$TDESKTOP_API_HASH" "$BIN"; then
+    fail "The binary does not contain the configured api_hash - the credentials did not reach the build."
 fi
 
 if [ "$PACKAGE" -eq 0 ]; then
