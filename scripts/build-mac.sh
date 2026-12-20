@@ -139,9 +139,13 @@ fi
 ok "$(cmake --version | head -1)"
 (
     cd "$REPO_ROOT/Telegram"
+    # DESKTOP_APP_DISABLE_AUTOUPDATE=OFF compiles the update machinery in,
+    # as on Windows and Linux: OwpenGram's own GitHub updater needs it, and
+    # Contents/Frameworks/Updater is what relaunches the app after an update.
     ./configure.sh \
         -D TDESKTOP_API_ID="$TDESKTOP_API_ID" \
         -D TDESKTOP_API_HASH="$TDESKTOP_API_HASH" \
+        -D DESKTOP_APP_DISABLE_AUTOUPDATE=OFF \
         -D OWPENGRAM_BUILD="$OWPENGRAM_BUILD"
 )
 
@@ -167,6 +171,9 @@ case "$ARCHS" in
     *arm64*x86_64*|*x86_64*arm64*) ok "Built $APP ($ARCHS)" ;;
     *) fail "Expected a universal binary, got: $ARCHS" ;;
 esac
+# Relaunches the app after a self-update (launcher_mac.mm); without it the
+# update is installed but the app does not come back up.
+[ -x "$APP/Contents/Frameworks/Updater" ] || fail "$APP has no Contents/Frameworks/Updater - was DESKTOP_APP_DISABLE_AUTOUPDATE left ON?"
 # The test hash itself is always in the binary on purpose: mtp_instance.cpp
 # (kSelfHostedApiHash) sends it to self-hosted servers. What must not happen
 # is a release built WITH it as its Telegram credentials, so check the hash

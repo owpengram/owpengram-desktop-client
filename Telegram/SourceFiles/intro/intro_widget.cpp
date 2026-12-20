@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/abstract_box.h"
 #include "core/application.h"
 #include "core/update_checker.h"
+#include "owpengram/owpengram_updater.h"
 #include "countries/countries_instance.h"
 #include "data/components/promo_suggestions.h"
 #include "data/data_user.h"
@@ -333,8 +334,7 @@ void Widget::checkUpdateStatus() {
 		const auto stepHasCover = getStep()->hasCover();
 		_update->toggle(!stepHasCover, anim::type::instant);
 		_update->entity()->setClickedCallback([] {
-			Core::checkReadyUpdate();
-			Core::Restart();
+			Owpengram::Updater::HandleReadyButtonClick();
 		});
 	} else {
 		if (!_update) return;

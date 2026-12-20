@@ -27,6 +27,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 // Linux let you rename a running executable, because renaming only rewrites a
 // directory entry while the running image keeps its open inode. Writing *into*
 // the file would fail (ETXTBSY / sharing violation), renaming it does not.
+// macOS does the same with the whole .app bundle: the dmg is unpacked when the
+// download is staged, and the bundle is swapped by two renames on restart.
 
 namespace Owpengram::Updater {
 
@@ -66,19 +68,27 @@ struct Release {
 [[nodiscard]] bool UsingTestFeed();
 
 // False when this build cannot check for updates at all: no release number
-// and no test feed. A .deb install still checks -- see CanReplaceBinary()
-// below for what differs once something is found.
+// and no test feed. A .deb or read-only install still checks -- see
+// CanReplaceBinary() below for what differs once something is found.
 [[nodiscard]] bool Enabled();
+
+// True for the binary our .deb installs, /usr/bin/OwpenGram, on a system
+// with dpkg: such an update is a .deb installed through pkexec.
 [[nodiscard]] bool InstalledByPackage();
 
 // True when a verified download can be applied by replacing this executable
-// in place (Windows, and the portable Linux binary). False for a .deb
-// install: StagePending() then leaves the download for InstallStagedPackage()
-// instead of writing the marker HasStaged()/ApplyStaged() look for.
+// (or, on macOS, this .app bundle) in place: always on Windows, which
+// elevates when it must, and wherever this user may write next to the app
+// on Linux and macOS. Otherwise StagePending() leaves the download for
+// HandleReadyButtonClick() -- a pkexec install for the .deb, a manual
+// install for everything else -- instead of writing the marker
+// HasStaged()/ApplyStaged() look for.
 [[nodiscard]] bool CanReplaceBinary();
 
-// The asset this platform downloads: OwpenGram.exe on Windows, the bare
-// OwpenGram binary on Linux. Empty where self-update is not supported.
+// The asset this platform downloads: OwpenGram.exe on Windows,
+// OwpenGram-macos.dmg on macOS, the bare OwpenGram binary on Linux (or
+// OwpenGram.deb for a package install). Empty where self-update is not
+// supported.
 [[nodiscard]] QString WantedAssetName();
 
 // Parses a GitHub "releases/latest" response, or any JSON shaped like one.
@@ -112,31 +122,35 @@ void ClearStaged();
 // call on every launch; does nothing when there is no leftover.
 void CleanupAfterUpdate();
 
-// ── .deb installs ───────────────────────────────────────────────────────
+// ── Installs that cannot replace themselves ─────────────────────────────
 //
-// A package install can't replace its own binary (see CanReplaceBinary()),
-// so instead of staging a restart-time swap it stages a verified .deb and
+// A .deb install can't replace its own binary (see CanReplaceBinary()), so
+// instead of staging a restart-time swap it stages a verified .deb and
 // installs it live, through the desktop's own polkit authentication agent --
 // the same "sudo apt install ./file.deb" a .deb user would run by hand,
-// just triggered from a button instead of a terminal.
+// just triggered from a button instead of a terminal. Any other read-only
+// install gets the download handed over for a manual install: the dmg
+// opened in Finder on macOS, the file's location and the download page on
+// Linux.
 
-// Absolute path to a staged, verified .deb waiting to be installed, or empty
-// when nothing is staged (or this build can replace its own binary, in which
-// case package installs are simply not this build's concern).
-[[nodiscard]] QString StagedPackagePath();
+// Absolute path to a staged, verified download waiting for one of those, or
+// empty when nothing is staged (or this build can replace itself, in which
+// case the marker-based path above is used instead).
+[[nodiscard]] QString StagedDownloadPath();
 
 using InstallDoneCallback = Fn<void(bool success, QString errorOutput)>;
 
-// Runs `pkexec apt-get install -y <path>` (falling back to `pkexec dpkg -i`
-// if apt-get is missing) on the staged package. `done` is called on the main
-// thread once it exits, or immediately if nothing is staged or no polkit
-// agent is available to elevate through.
+// Runs `pkexec apt-get install -y --reinstall <path>` (falling back to
+// `pkexec dpkg -i` if apt-get is missing) on the staged package. `done` is
+// called on the main thread once it exits, or immediately if nothing is
+// staged or pkexec is missing.
 void InstallStagedPackage(InstallDoneCallback done);
 
-// The "Update ready" button's click handler, shared by every place in
-// Advanced settings that shows it. Package installs run pkexec here and
-// restart only once it succeeds; everything else keeps upstream's "quit now,
-// apply on the next launch" behavior untouched.
+// The "Update ready" button's click handler, shared by every place that
+// shows it (Advanced settings, the chats list, the intro screen). Package
+// installs run pkexec here and restart only once it succeeds, read-only
+// installs explain how to finish by hand; everything else keeps upstream's
+// "quit now, apply on the next launch" behavior untouched.
 void HandleReadyButtonClick();
 
 } // namespace Owpengram::Updater

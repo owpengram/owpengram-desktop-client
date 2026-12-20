@@ -9,9 +9,13 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "base/platform/base_platform_info.h"
 #include "core/application.h"
+#include "core/file_utilities.h"
 #include "core/update_checker.h"
+#include "lang/lang_keys.h"
 #include "logs.h"
 #include "settings.h"
+#include "ui/boxes/confirm_box.h"
+#include "window/window_controller.h"
 
 #include <QtCore/QCryptographicHash>
 #include <QtCore/QDir>
@@ -25,12 +29,21 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QSaveFile>
 #include <QtCore/QStandardPaths>
 
+#include <cerrno>
 #include <memory>
+#include <vector>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
 #include <shellapi.h>
 #endif // Q_OS_WIN
+
+#ifdef Q_OS_MAC
+#include <spawn.h>
+#include <sys/wait.h>
+
+extern char **environ;
+#endif // Q_OS_MAC
 
 #ifndef OWPENGRAM_BUILD
 #define OWPENGRAM_BUILD 0
@@ -90,6 +103,12 @@ bool SwapElevated(
 
 constexpr auto kDefaultFeedUrl = "https://api.github.com/repos/owpengram/"
 	"owpengram-desktop-client/releases/latest";
+constexpr auto kReleasePageUrl = "https://github.com/owpengram/"
+	"owpengram-desktop-client/releases/latest";
+constexpr auto kDebPath = "/usr/bin/OwpenGram";
+#ifdef Q_OS_MAC
+constexpr auto kMacBundleName = "OwpenGram.app";
+#endif // Q_OS_MAC
 
 // Names the folder rather than reusing tupdates/: upstream's ClearAll() wipes
 // that whole tree whenever its own flow fails, which would take a staged
@@ -112,8 +131,205 @@ std::optional<Release> PendingRelease;
 	return StagedFolder() + '/' + QString::fromLatin1(kMarkerName);
 }
 
+// The executable on Windows and Linux, the .app bundle on macOS: there
+// cExeName() is the bundle's name, see base::Integration.
 [[nodiscard]] QString RunningExecutable() {
 	return cExeDir() + cExeName();
+}
+
+[[nodiscard]] QString BackupPath() {
+	if constexpr (Platform::IsMac()) {
+		// Hidden, so a leftover never shows up as one more app in Finder.
+		return cExeDir() + '.' + cExeName() + QString::fromLatin1(kBackupSuffix);
+	}
+	return RunningExecutable() + QString::fromLatin1(kBackupSuffix);
+}
+
+bool RemovePath(const QString &path) {
+	const auto info = QFileInfo(path);
+	if (info.isDir() && !info.isSymLink()) {
+		return QDir(path).removeRecursively();
+	} else if (!info.exists() && !info.isSymLink()) {
+		return true;
+	}
+	return QFile::remove(path);
+}
+
+#ifdef Q_OS_MAC
+[[nodiscard]] QString IncomingBundlePath() {
+	return cExeDir() + '.' + cExeName() + u".new"_q;
+}
+
+// Plain posix_spawn rather than QProcess: ApplyStaged() runs after the
+// application object is gone, where QProcess has no event dispatcher.
+[[nodiscard]] bool RunTool(
+		const QString &program,
+		const QStringList &arguments) {
+	auto storage = std::vector<QByteArray>{ QFile::encodeName(program) };
+	for (const auto &argument : arguments) {
+		storage.push_back(QFile::encodeName(argument));
+	}
+	auto argv = std::vector<char*>();
+	for (auto &value : storage) {
+		argv.push_back(value.data());
+	}
+	argv.push_back(nullptr);
+	auto pid = pid_t();
+	if (posix_spawn(&pid, argv[0], nullptr, nullptr, argv.data(), environ)) {
+		LOG(("Update Error: could not start %1").arg(program));
+		return false;
+	}
+	auto status = 0;
+	while (waitpid(pid, &status, 0) < 0) {
+		if (errno != EINTR) {
+			LOG(("Update Error: could not wait for %1").arg(program));
+			return false;
+		}
+	}
+	if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+		LOG(("Update Error: %1 %2 failed, status %3"
+			).arg(program
+			).arg(arguments.join(' ')
+			).arg(status));
+		return false;
+	}
+	return true;
+}
+
+// Everything this app writes gets com.apple.quarantine (Telegram.plist sets
+// LSFileQuarantineEnabled), child processes included. A quarantined ad-hoc
+// signed bundle that is not notarized is refused by Gatekeeper on launch, so
+// the unpacked update has to lose it before it is started.
+void RemoveQuarantine(const QString &path) {
+	if (!RunTool(u"/usr/bin/xattr"_q, {
+			u"-d"_q,
+			u"-r"_q,
+			u"com.apple.quarantine"_q,
+			path })) {
+		LOG(("Update Info: quarantine not removed from '%1'.").arg(path));
+	}
+}
+
+// Mounts the downloaded dmg, copies the app out of it and checks the copy's
+// signature, so a broken image fails now rather than on restart.
+[[nodiscard]] bool UnpackMacImage(
+		const QString &image,
+		const QString &target) {
+	const auto mount = QFileInfo(image).absolutePath() + u"/mount"_q;
+	if (!QDir().mkpath(mount)) {
+		LOG(("Update Error: cant create '%1'").arg(mount));
+		return false;
+	} else if (!RunTool(u"/usr/bin/hdiutil"_q, {
+			u"attach"_q,
+			u"-nobrowse"_q,
+			u"-noautoopen"_q,
+			u"-readonly"_q,
+			u"-mountpoint"_q,
+			mount,
+			image })) {
+		return false;
+	}
+	const auto apps = QDir(mount).entryList(
+		{ u"*.app"_q },
+		QDir::Dirs | QDir::NoDotAndDotDot);
+	const auto copied = !apps.isEmpty()
+		&& RunTool(u"/usr/bin/ditto"_q, { mount + '/' + apps.front(), target });
+	if (apps.isEmpty()) {
+		LOG(("Update Error: no app in '%1'").arg(image));
+	}
+	if (!RunTool(u"/usr/bin/hdiutil"_q, { u"detach"_q, mount })
+		&& !RunTool(u"/usr/bin/hdiutil"_q, {
+			u"detach"_q,
+			u"-force"_q,
+			mount })) {
+		LOG(("Update Error: cant detach '%1'").arg(mount));
+	}
+	QDir().rmdir(mount);
+	if (!copied) {
+		RemovePath(target);
+		return false;
+	}
+	RemoveQuarantine(target);
+	if (!RunTool(u"/usr/bin/codesign"_q, {
+			u"--verify"_q,
+			u"--deep"_q,
+			u"--strict"_q,
+			target })) {
+		RemovePath(target);
+		return false;
+	}
+	return true;
+}
+
+// The bundle can't be renamed across volumes, so the update is first copied
+// next to it unless a plain rename already gets it there.
+[[nodiscard]] bool SwapMacBundle(
+		const QString &source,
+		const QString &target,
+		const QString &backup) {
+	const auto incoming = IncomingBundlePath();
+	RemovePath(incoming);
+	if (!QDir().rename(source, incoming)) {
+		if (!RunTool(u"/usr/bin/ditto"_q, { source, incoming })) {
+			LOG(("Update Error: cant copy update to '%1'").arg(incoming));
+			RemovePath(incoming);
+			return false;
+		}
+		RemoveQuarantine(incoming);
+	}
+	if (!QDir().rename(target, backup)) {
+		LOG(("Update Error: cant move '%1' aside").arg(target));
+		RemovePath(incoming);
+		return false;
+	} else if (!QDir().rename(incoming, target)) {
+		LOG(("Update Error: cant install '%1', rolling back").arg(target));
+		QDir().rename(backup, target);
+		RemovePath(incoming);
+		return false;
+	}
+	return true;
+}
+#endif // Q_OS_MAC
+
+void ShowBox(object_ptr<Ui::BoxContent> box) {
+	auto &app = Core::App();
+	const auto window = app.activeWindow()
+		? app.activeWindow()
+		: app.activePrimaryWindow();
+	if (window) {
+		window->show(std::move(box));
+	}
+}
+
+void ShowManualInstall(const QString &staged) {
+	const auto folder = QDir::toNativeSeparators(cExeDir());
+	if constexpr (Platform::IsMac()) {
+		// Finder mounts it and shows the app next to an Applications link.
+		File::Launch(staged);
+		ShowBox(Ui::MakeInformBox({
+			.text = tr::lng_owpengram_update_manual_mac(
+				tr::now,
+				lt_path,
+				folder),
+			.title = tr::lng_update_telegram(),
+		}));
+		return;
+	}
+	ShowBox(Ui::MakeConfirmBox({
+		.text = tr::lng_owpengram_update_manual(
+			tr::now,
+			lt_path,
+			folder,
+			lt_file,
+			QDir::toNativeSeparators(staged)),
+		.confirmed = [](Fn<void()> close) {
+			File::OpenUrl(QString::fromLatin1(kReleasePageUrl));
+			close();
+		},
+		.confirmText = tr::lng_owpengram_update_download_page(),
+		.cancelText = tr::lng_close(),
+		.title = tr::lng_update_telegram(),
+	}));
 }
 
 // The marker is written last and read first, so a half-finished staging never
@@ -176,6 +392,8 @@ bool UsingTestFeed() {
 QString WantedAssetName() {
 	if constexpr (Platform::IsWindows()) {
 		return u"OwpenGram.exe"_q;
+	} else if constexpr (Platform::IsMac()) {
+		return u"OwpenGram-macos.dmg"_q;
 	} else if constexpr (Platform::IsLinux()) {
 		// A .deb install fetches the package, not the portable binary: it
 		// cannot replace itself, but pkexec + apt can install a .deb.
@@ -186,20 +404,17 @@ QString WantedAssetName() {
 }
 
 bool InstalledByPackage() {
-	if constexpr (Platform::IsWindows()) {
+	if constexpr (!Platform::IsLinux()) {
 		return false;
 	}
 	// A .deb puts the binary in /usr/bin and dpkg owns it from then on;
 	// replacing it behind the package manager's back leaves its database
-	// describing a file that is no longer there. The path check catches the
-	// packaged install, the write check catches every other read-only one
-	// (a shared /opt install, a binary owned by another user).
-	const auto dir = cExeDir();
-	if (dir.startsWith(u"/usr/"_q) || dir.startsWith(u"/opt/"_q)) {
-		return true;
-	}
-	return !QFileInfo(dir).isWritable()
-		|| !QFileInfo(RunningExecutable()).isWritable();
+	// describing a file that is no longer there. Only that exact path: a
+	// .deb installed for a binary somewhere else would never replace it.
+	static const auto result = (RunningExecutable()
+			== QString::fromLatin1(kDebPath))
+		&& !QStandardPaths::findExecutable(u"dpkg"_q).isEmpty();
+	return result;
 }
 
 bool Enabled() {
@@ -216,7 +431,20 @@ bool Enabled() {
 }
 
 bool CanReplaceBinary() {
-	return !InstalledByPackage();
+	if constexpr (Platform::IsWindows()) {
+		return true;
+	} else if constexpr (Platform::IsMac()) {
+		// Renaming the bundle needs only its folder. A read-only image and
+		// an App Translocation mount are never writable, and Applications
+		// is not for a standard (non-admin) user.
+		const auto bundle = RunningExecutable();
+		return !bundle.startsWith(u"/Volumes/"_q)
+			&& !bundle.contains(u"/AppTranslocation/"_q)
+			&& QFileInfo(cExeDir()).isWritable();
+	}
+	return !InstalledByPackage()
+		&& QFileInfo(cExeDir()).isWritable()
+		&& QFileInfo(RunningExecutable()).isWritable();
 }
 
 std::optional<Release> ParseFeed(const QByteArray &json, QString *error) {
@@ -355,13 +583,26 @@ bool StagePending(const QString &downloaded) {
 	}
 
 	if (!CanReplaceBinary()) {
-		// Applied live by InstallStagedPackage(), not at the next restart --
-		// no marker written, so HasStaged()/ApplyStaged() (the binary-swap
-		// path below) never mistake this folder for their job.
-		LOG(("Update Info: staged %1 (build %2) for package install."
-			).arg(release.assetName).arg(release.build));
+		// Installed from HandleReadyButtonClick(), not at the next restart
+		// -- no marker written, so HasStaged()/ApplyStaged() (the swap path
+		// below) never mistake this folder for their job.
+		LOG(("Update Info: staged %1 (build %2) for %3 install."
+			).arg(release.assetName
+			).arg(release.build
+			).arg(InstalledByPackage() ? "package" : "manual"));
 		return true;
 	}
+
+	auto staged = release.assetName;
+#ifdef Q_OS_MAC
+	staged = QString::fromLatin1(kMacBundleName);
+	if (!UnpackMacImage(target, folder + '/' + staged)) {
+		LOG(("Update Error: cant unpack '%1'").arg(release.assetName));
+		ClearStaged();
+		return false;
+	}
+	QFile::remove(target);
+#endif // Q_OS_MAC
 
 	// Written last: until the marker exists, the folder is not a staged
 	// update and a crash mid-copy leaves nothing to apply.
@@ -371,15 +612,14 @@ bool StagePending(const QString &downloaded) {
 		ClearStaged();
 		return false;
 	}
-	marker.write(u"%1\n%2\n"_q.arg(release.build).arg(
-		release.assetName).toUtf8());
+	marker.write(u"%1\n%2\n"_q.arg(release.build).arg(staged).toUtf8());
 	if (!marker.commit()) {
 		LOG(("Update Error: cant commit staged marker"));
 		ClearStaged();
 		return false;
 	}
 	LOG(("Update Info: staged %1 (build %2) for install."
-		).arg(release.assetName).arg(release.build));
+		).arg(staged).arg(release.build));
 	return true;
 }
 
@@ -405,12 +645,22 @@ bool ApplyStaged() {
 	}
 	const auto source = StagedFolder() + '/' + *name;
 	const auto target = RunningExecutable();
-	const auto backup = target + QString::fromLatin1(kBackupSuffix);
+	const auto backup = BackupPath();
 	if (!QFile::exists(source)) {
 		ClearStaged();
 		return false;
 	}
 
+#ifdef Q_OS_MAC
+	RemovePath(backup);
+	const auto installed = SwapMacBundle(source, target, backup);
+	ClearStaged();
+	if (installed) {
+		LOG(("Update Info: installed build %1 over '%2'."
+			).arg(build).arg(target));
+	}
+	return installed;
+#else // Q_OS_MAC
 	QFile::remove(backup);
 	if (!QFile::rename(target, backup)) {
 #ifdef Q_OS_WIN
@@ -446,6 +696,7 @@ bool ApplyStaged() {
 	LOG(("Update Info: installed build %1 over '%2'."
 		).arg(build).arg(target));
 	return true;
+#endif // Q_OS_MAC
 }
 
 void ClearStaged() {
@@ -456,16 +707,21 @@ void ClearStaged() {
 }
 
 void CleanupAfterUpdate() {
-	const auto backup = RunningExecutable()
-		+ QString::fromLatin1(kBackupSuffix);
-	if (QFile::exists(backup) && !QFile::remove(backup)) {
+	if (cExeName().isEmpty()) {
+		return;
+	}
+#ifdef Q_OS_MAC
+	RemovePath(IncomingBundlePath());
+#endif // Q_OS_MAC
+	const auto backup = BackupPath();
+	if (QFileInfo::exists(backup) && !RemovePath(backup)) {
 		// Windows can still hold a lock on the image the previous process
 		// ran from; the next launch clears it.
 		LOG(("Update Info: leftover '%1' still in use.").arg(backup));
 	}
 }
 
-QString StagedPackagePath() {
+QString StagedDownloadPath() {
 	if (CanReplaceBinary()) {
 		return QString();
 	}
@@ -477,7 +733,9 @@ void InstallStagedPackage(InstallDoneCallback done) {
 	if (!done) {
 		return;
 	}
-	const auto path = StagedPackagePath();
+	const auto path = InstalledByPackage()
+		? StagedDownloadPath()
+		: QString();
 	if (path.isEmpty()) {
 		done(false, u"No update is staged."_q);
 		return;
@@ -485,20 +743,27 @@ void InstallStagedPackage(InstallDoneCallback done) {
 
 	const auto pkexec = QStandardPaths::findExecutable(u"pkexec"_q);
 	if (pkexec.isEmpty()) {
-		done(false, u"pkexec was not found -- install by hand: "
-			"sudo apt install %1"_q.arg(path));
+		done(false, u"pkexec was not found."_q);
 		return;
 	}
 
 	// apt resolves and installs the .deb's own dependencies from a local
 	// file path; dpkg alone does not, and would leave a half-configured
 	// package behind if one is missing. Same command our README already
-	// tells a .deb user to run themselves.
+	// tells a .deb user to run themselves. --reinstall because a package
+	// whose version string did not change would otherwise be skipped as
+	// "already the newest version", and the app would restart unchanged.
 	const auto aptGet = QStandardPaths::findExecutable(u"apt-get"_q);
 	const auto dpkg = QStandardPaths::findExecutable(u"dpkg"_q);
 	auto args = QStringList();
 	if (!aptGet.isEmpty()) {
-		args = QStringList{ aptGet, u"install"_q, u"-y"_q, u"--"_q, path };
+		args = QStringList{
+			aptGet,
+			u"install"_q,
+			u"-y"_q,
+			u"--reinstall"_q,
+			path,
+		};
 	} else if (!dpkg.isEmpty()) {
 		args = QStringList{ dpkg, u"-i"_q, path };
 	} else {
@@ -560,13 +825,36 @@ void HandleReadyButtonClick() {
 		return;
 	}
 
+	const auto staged = StagedDownloadPath();
+	if (staged.isEmpty()) {
+		return;
+	} else if (!InstalledByPackage()) {
+		ShowManualInstall(staged);
+		return;
+	}
+
 	// A package install is applied live, not at the next restart: dpkg/apt
 	// replace the binary on disk directly while this process keeps running,
 	// the same way running `sudo apt install ./file.deb` in a terminal would
 	// while OwpenGram sat open behind it.
-	InstallStagedPackage([](bool success, QString error) {
+	InstallStagedPackage([=](bool success, QString error) {
 		if (!success) {
 			LOG(("Update Error: package install failed: %1").arg(error));
+			ShowBox(Ui::MakeConfirmBox({
+				.text = tr::lng_owpengram_update_package_failed(
+					tr::now,
+					lt_error,
+					error,
+					lt_command,
+					u"sudo apt install "_q + staged),
+				.confirmed = [](Fn<void()> close) {
+					File::OpenUrl(QString::fromLatin1(kReleasePageUrl));
+					close();
+				},
+				.confirmText = tr::lng_owpengram_update_download_page(),
+				.cancelText = tr::lng_close(),
+				.title = tr::lng_update_telegram(),
+			}));
 			return;
 		}
 		// The checker still reports State::Ready from the download that

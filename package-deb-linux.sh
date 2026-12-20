@@ -6,7 +6,10 @@
 # that has the `dpkg` package installed (e.g. `pacman -S dpkg` on Arch).
 #
 # Usage:
-#   ./package-deb-linux.sh [path-to-OwpenGram-binary]
+#   OWPENGRAM_BUILD=11 ./package-deb-linux.sh [path-to-OwpenGram-binary]
+#
+# OWPENGRAM_BUILD is the release number (tag O11 -> 11, O11.1 -> 11.1), the
+# same one the binary was built with; it goes into the package version.
 #
 # Without an argument, picks the first binary found among:
 #   out-docker/Release, out-docker/Debug, out/Release, out/Debug
@@ -52,6 +55,18 @@ fi
 ART_DIR="$ROOT/Telegram/Resources/OwpenGram/art"
 XDG_DIR="$ROOT/lib/xdg"
 VERSION="$(awk '/^AppVersionStrSmall/{print $2}' "$ROOT/Telegram/build/version")"
+# The upstream version alone repeats across OwpenGram releases (O11 and O11.1
+# can both be 7.5.2), and apt skips a package whose version did not change.
+# The release number makes every release a newer package: 7.5.2+o11.1 sorts
+# above 7.5.2+o11 and above the plain 7.4.1 of releases packaged before this.
+OWPENGRAM_BUILD="${OWPENGRAM_BUILD:-0}"
+if ! [[ "$OWPENGRAM_BUILD" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+    echo "[ERROR] OWPENGRAM_BUILD must be N or N.M, got '$OWPENGRAM_BUILD'." >&2
+    exit 1
+fi
+if [ "$OWPENGRAM_BUILD" != "0" ]; then
+    VERSION="$VERSION+o$OWPENGRAM_BUILD"
+fi
 PKG_NAME="owpengram-desktop"
 ARCH="amd64"
 DEB_DEPENDS="libc6"

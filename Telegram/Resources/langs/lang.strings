@@ -9581,6 +9581,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_owpengram_tg_link_no_account" = "This link is for Telegram's official network. Please log in to a Telegram account in this app to open it.";
 "lng_owpengram_owpg_other_server" = "This link belongs to a server you're not connected to:";
 "lng_owpengram_proxy_mtproto_telegram_only" = "MTProto proxies are used only for Telegram accounts. Accounts on other servers connect directly or through a SOCKS5 proxy.";
+"lng_owpengram_update_manual" = "OwpenGram can't update itself here: it has no write access to {path}\n\nThe new version is downloaded to {file} - put it in place of the old one, or get it from the download page.";
+"lng_owpengram_update_manual_mac" = "OwpenGram can't update itself here: it has no write access to {path}\n\nThe new version is open in Finder. Quit OwpenGram, drag the new one into Applications to replace it, and start it again.";
+"lng_owpengram_update_package_failed" = "The update could not be installed: {error}\n\nYou can install it from a terminal instead:\n{command}";
+"lng_owpengram_update_download_page" = "Download page";
 "lng_sr_country_column_name" = "Country name";
 "lng_sr_languages_column_native" = "Native name";
 "lng_sr_languages_column_name" = "Language name";
