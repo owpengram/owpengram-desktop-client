@@ -64,6 +64,9 @@ enum class MenuButton {
 	RemoveFromMainMenu = 0x04,
 	ShareGame          = 0x08,
 	Report             = 0x10,
+	// OwpenGram: no Terms / Privacy Policy item (see bot_attach_web_view).
+	HideTerms          = 0x20,
+	HidePrivacy        = 0x40,
 };
 inline constexpr bool is_flag_type(MenuButton) { return true; }
 using MenuButtons = base::flags<MenuButton>;

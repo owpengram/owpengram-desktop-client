@@ -34,6 +34,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "boxes/translate_box.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "owpengram/owpengram_terms.h"
 #include "core/ui_integration.h"
 #include "data/business/data_business_common.h"
 #include "data/business/data_business_info.h"
@@ -2290,11 +2291,15 @@ void DetailsFiller::addMainApp(not_null<UserData*> user) {
 		});
 	});
 
-	const auto url = tr::lng_mini_apps_tos_url(tr::now);
+	// OwpenGram: the server's own terms off Telegram, or no link.
+	const auto telegramTerms = Owpengram::UsesTelegramTerms(&user->session());
+	const auto url = Owpengram::MiniAppsTermsUrl(&user->session());
 	auto textProducer = rpl::combine(
 		tr::lng_profile_open_app_about(
 			lt_terms,
-			tr::lng_profile_open_app_terms(tr::url(url)),
+			(url.isEmpty()
+				? tr::lng_profile_open_app_terms(tr::marked)
+				: tr::lng_profile_open_app_terms(tr::url(url))),
 			tr::marked),
 		user->session().changes().peerFlagsValue(
 			user,
@@ -2305,11 +2310,12 @@ void DetailsFiller::addMainApp(not_null<UserData*> user) {
 		}
 		return text;
 	});
-	auto setup = [url, controller](not_null<Ui::FlatLabel*> label) {
+	auto setup = [url, controller, telegramTerms](
+			not_null<Ui::FlatLabel*> label) {
 		label->setClickHandlerFilter([=](
 				const ClickHandlerPtr &link,
 				Qt::MouseButton) {
-			if (link && link->url() == url) {
+			if (telegramTerms && link && link->url() == url) {
 				HiddenUrlClickHandler::OpenTranslated(
 					tr::lng_mini_apps_tos_url,
 					QVariant::fromValue(ClickHandlerContext{
@@ -3127,17 +3133,27 @@ void ActionsFiller::addBotCommandActions(not_null<UserData*> user) {
 				return;
 			}
 		}
-		if (!sendBotCommand(u"privacy"_q)) {
+		if (!sendBotCommand(u"privacy"_q)
+			&& Owpengram::UsesTelegramTerms(&user->session())) {
 			HiddenUrlClickHandler::OpenTranslatedWithIv(
 				&user->session(),
 				tr::lng_profile_bot_privacy_url,
 				makeOtherContext());
 		}
 	};
+	// OwpenGram: off Telegram there is no default policy to fall back to
+	// (telegram.org/privacy-tpa), so the row needs the bot's own.
+	auto privacyShown = Owpengram::UsesTelegramTerms(&user->session())
+		? (rpl::single(true) | rpl::type_erased)
+		: (hasBotCommandValue(u"privacy"_q) | rpl::map([=](bool command) {
+			const auto info = user->botInfo.get();
+			return command
+				|| (info && !info->privacyPolicyUrl.isEmpty());
+		}) | rpl::type_erased);
 	AddActionButton(
 		_wrap,
 		tr::lng_profile_bot_privacy(),
-		rpl::single(true),
+		std::move(privacyShown),
 		openPrivacyPolicy,
 		&st::infoIconPrivacyPolicy);
 }

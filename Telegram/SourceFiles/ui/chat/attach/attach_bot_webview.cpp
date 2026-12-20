@@ -713,18 +713,22 @@ void DispatchSharedPanelMenuAction(
 			.icon = &st::menuIconShare,
 		});
 	} else {
-		result.push_back({
-			.id = SharedPanelMenuActionId(SharedPanelMenuAction::Terms),
-			.text = tr::lng_bot_terms(tr::now),
-			.iconKey = u"terms"_q,
-			.icon = &st::menuIconGroupLog,
-		});
-		result.push_back({
-			.id = SharedPanelMenuActionId(SharedPanelMenuAction::Privacy),
-			.text = tr::lng_bot_privacy(tr::now),
-			.iconKey = u"privacy"_q,
-			.icon = &st::menuIconAntispam,
-		});
+		if (!(args.buttons & MenuButton::HideTerms)) {
+			result.push_back({
+				.id = SharedPanelMenuActionId(SharedPanelMenuAction::Terms),
+				.text = tr::lng_bot_terms(tr::now),
+				.iconKey = u"terms"_q,
+				.icon = &st::menuIconGroupLog,
+			});
+		}
+		if (!(args.buttons & MenuButton::HidePrivacy)) {
+			result.push_back({
+				.id = SharedPanelMenuActionId(SharedPanelMenuAction::Privacy),
+				.text = tr::lng_bot_privacy(tr::now),
+				.iconKey = u"privacy"_q,
+				.icon = &st::menuIconAntispam,
+			});
+		}
 		if (args.buttons & MenuButton::Report) {
 			result.push_back({
 				.id = SharedPanelMenuActionId(SharedPanelMenuAction::Report),

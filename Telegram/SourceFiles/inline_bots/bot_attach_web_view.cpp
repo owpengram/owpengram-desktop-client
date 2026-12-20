@@ -28,6 +28,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/stickers_lottie.h"
 #include "core/application.h"
 #include "core/click_handler_types.h"
+#include "owpengram/owpengram_terms.h"
 #include "core/local_url_handlers.h"
 #include "core/shortcuts.h"
 #include "core/ui_integration.h" // TextContext
@@ -360,8 +361,22 @@ void ShowChooseBox(
 		std::move(titleOverride));
 }
 
+// OwpenGram: the bot names its own privacy policy (a URL or /privacy).
+[[nodiscard]] bool HasOwnPrivacyPolicy(not_null<UserData*> bot) {
+	const auto info = bot->botInfo.get();
+	if (!info) {
+		return false;
+	} else if (!info->privacyPolicyUrl.isEmpty()) {
+		return true;
+	}
+	return ranges::any_of(info->commands, [](const Data::BotCommand &data) {
+		return !data.command.compare(u"privacy"_q, Qt::CaseInsensitive);
+	});
+}
+
 void FillDisclaimerBox(
 		not_null<Ui::GenericBox*> box,
+		not_null<Main::Session*> session,
 		Fn<void(bool accepted)> done) {
 	const auto updateCheck = std::make_shared<Fn<void()>>();
 	const auto validateCheck = std::make_shared<Fn<bool()>>();
@@ -395,9 +410,9 @@ void FillDisclaimerBox(
 			box.get(),
 			tr::lng_mini_apps_disclaimer_button(
 				lt_link,
-				rpl::single(tr::link(
-					tr::lng_mini_apps_disclaimer_link(tr::now),
-					tr::lng_mini_apps_tos_url(tr::now))),
+				rpl::single(Owpengram::MiniAppsTermsLink(
+					session,
+					tr::lng_mini_apps_disclaimer_link(tr::now))),
 				tr::marked),
 			st::urlAuthCheckbox,
 			std::move(checkView)),
@@ -1157,9 +1172,9 @@ void WebViewInstance::confirmOpen(Fn<void()> done, bool forceConfirmation) {
 			.text = tr::lng_profile_open_app_about(
 				tr::now,
 				lt_terms,
-				tr::link(
-					tr::lng_profile_open_app_terms(tr::now),
-					tr::lng_mini_apps_tos_url(tr::now)),
+				Owpengram::MiniAppsTermsLink(
+					_session,
+					tr::lng_profile_open_app_terms(tr::now)),
 				tr::rich),
 			.confirmed = crl::guard(this, callback),
 			.cancelled = crl::guard(this, cancel),
@@ -1195,9 +1210,9 @@ void WebViewInstance::confirmAppOpen(
 			tr::lng_profile_open_app_about(
 				tr::now,
 				lt_terms,
-				tr::link(
-					tr::lng_profile_open_app_terms(tr::now),
-					tr::lng_mini_apps_tos_url(tr::now)),
+				Owpengram::MiniAppsTermsLink(
+					_session,
+					tr::lng_profile_open_app_terms(tr::now)),
 				tr::rich),
 			crl::guard(this, callback),
 			crl::guard(this, cancelled),
@@ -1484,6 +1499,21 @@ void WebViewInstance::show(ShowArgs &&args) {
 			: Button::RemoveFromMenu);
 	if (Info::Profile::CanReportBot(_bot)) {
 		buttons |= Button::Report;
+	}
+	// OwpenGram: no Telegram terms off Telegram. The server's built-in mini
+	// apps get no terms or privacy items at all; others get the server's
+	// terms page, and a privacy item only when the bot has its own policy.
+	if (!Owpengram::UsesTelegramTerms(_session)) {
+		if (Owpengram::IsServerBuiltinMiniApp(_session, args.result.url)) {
+			buttons |= Button::HideTerms | Button::HidePrivacy;
+		} else {
+			if (Owpengram::ServerTermsUrl(_session).isEmpty()) {
+				buttons |= Button::HideTerms;
+			}
+			if (!HasOwnPrivacyPolicy(_bot)) {
+				buttons |= Button::HidePrivacy;
+			}
+		}
 	}
 	const auto allowClipboardRead = v::is<WebViewSourceMainMenu>(_source)
 		|| v::is<WebViewSourceAttachMenu>(_source)
@@ -2370,6 +2400,17 @@ void WebViewInstance::botVerifyAge(int age) {
 }
 
 void WebViewInstance::botOpenTermsOfService() {
+	if (!Owpengram::UsesTelegramTerms(_session)) {
+		if (const auto url = Owpengram::ServerTermsUrl(_session)
+			; !url.isEmpty()) {
+			UrlClickHandler::Open(url, QVariant::fromValue(ClickHandlerContext{
+				.sessionWindow = _context.controller,
+				.show = uiShow(),
+				.peer = _bot,
+			}));
+		}
+		return;
+	}
 	HiddenUrlClickHandler::OpenTranslated(
 		tr::lng_mini_apps_tos_url,
 		QVariant::fromValue(ClickHandlerContext{
@@ -2428,7 +2469,7 @@ void WebViewInstance::botOpenPrivacyPolicy() {
 			return;
 		}
 	}
-	if (!sendCommand()) {
+	if (!sendCommand() && Owpengram::UsesTelegramTerms(_session)) {
 		HiddenUrlClickHandler::OpenTranslatedWithIv(
 			_session,
 			tr::lng_profile_bot_privacy_url,
@@ -2866,7 +2907,7 @@ void AttachWebView::acceptMainMenuDisclaimer(
 		return;
 	}
 	const auto types = i->types;
-	show->show(Box(FillDisclaimerBox, crl::guard(this, [=](bool accepted) {
+	show->show(Box(FillDisclaimerBox, _session, crl::guard(this, [=](bool accepted) {
 		if (accepted) {
 			_disclaimerAccepted.emplace(bot);
 			_attachBotsUpdates.fire({});
@@ -2909,7 +2950,7 @@ void AttachWebView::confirmAddToMenu(
 			close();
 		};
 		if (disclaimer) {
-			FillDisclaimerBox(box, [=](bool accepted) {
+			FillDisclaimerBox(box, _session, [=](bool accepted) {
 				if (accepted) {
 					_disclaimerAccepted.emplace(bot.user);
 					_attachBotsUpdates.fire({});
