@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=OwpenGram
-Comment=New era of messaging
+Comment=Open messenger for your own server, a public one or Telegram
+Comment[uk]=Відкритий месенджер для власного сервера, публічного чи Telegram
 TryExec=OwpenGram
 Exec=OwpenGram -- %U
 Icon=org.owpengram.desktop
@@ -9,7 +10,7 @@ StartupWMClass=org.owpengram.desktop
 Type=Application
 Categories=Chat;Network;InstantMessaging;Qt;
 MimeType=x-scheme-handler/tg;x-scheme-handler/owpg;x-scheme-handler/tonsite;x-scheme-handler/ton;
-Keywords=tg;chat;im;messaging;messenger;sms;tdesktop;owpengram;
+Keywords=tg;telegram;chat;im;messaging;messenger;sms;tdesktop;owpengram;selfhosted;
 Actions=quit;
 DBusActivatable=true
 SingleMainWindow=true

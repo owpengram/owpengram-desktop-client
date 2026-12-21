@@ -115,9 +115,12 @@ Architecture: $ARCH
 Depends: $DEB_DEPENDS
 Installed-Size: $INSTALLED_SIZE
 Maintainer: OwpenGram <noreply@example.com>
-Description: OwpenGram Desktop
- Fork of Telegram Desktop. Portable build - Qt, WebRTC, X11/EGL client
- libraries are bundled and lazy-loaded rather than depended on directly.
+Description: OwpenGram Desktop - open messenger for your own server
+ Open-source, Telegram-compatible messenger. Use your own server, a public
+ one or your Telegram account.
+ .
+ Portable build - Qt, WebRTC, X11/EGL client libraries are bundled and
+ lazy-loaded rather than depended on directly.
 EOF
 
 OUT="$ROOT/${PKG_NAME}_${VERSION}_${ARCH}.deb"
