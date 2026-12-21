@@ -18,13 +18,14 @@
 #
 # Dependency note: the binary lazy-loads Qt/WebRTC/X11/EGL/GL via
 # Implib.so stub archives (dlopen at runtime), so `ldd` shows only base
-# system libraries (glibc, fontconfig, freetype, glib2, ...) - present on
-# essentially any current Debian/Ubuntu desktop install already. This
-# script does not pin exact Depends: versions, since that would need
-# `dpkg-shlibdeps` run on an actual Debian system to get right, which
-# isn't available here. If an install ever hits a missing .so, run
-# `sudo apt-get install -f` on the target machine, or add the specific
-# package to DEB_DEPENDS below and repackage.
+# system libraries (glibc >= 2.28, glib2, cairo, pango, fontconfig,
+# freetype). GTK 3 is dlopen()ed too, but its stub aborts the app at start
+# when it is missing (seen on a minimal Debian/Ubuntu), so it is a Depends -
+# and it pulls in every library `ldd` shows. The display stack (X11, xcb,
+# EGL/GL, Wayland, ...) and sound are Recommends: apt installs them by
+# default, a desktop has them anyway, and the app starts without them.
+# Ubuntu 24.04+ / Debian 13 ship the t64 renames (libgtk-3-0t64, ...),
+# which Provide the old names used here.
 #
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -69,7 +70,8 @@ if [ "$OWPENGRAM_BUILD" != "0" ]; then
 fi
 PKG_NAME="owpengram-desktop"
 ARCH="amd64"
-DEB_DEPENDS="libc6"
+DEB_DEPENDS="libc6 (>= 2.28), libgtk-3-0"
+DEB_RECOMMENDS="libx11-6, libx11-xcb1, libxcb1, libxcb-keysyms1, libxcb-record0, libegl1, libopengl0, libglx0, libgbm1, libdrm2, libwayland-client0, libwayland-cursor0, libwayland-egl1, libdbus-1-3, libasound2t64 | libasound2, libpulse0"
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
@@ -100,9 +102,31 @@ sed "s#@CMAKE_INSTALL_FULL_BINDIR@#/usr/bin#" \
     "$XDG_DIR/org.owpengram.desktop.service" \
     > "$STAGE/usr/share/dbus-1/services/org.owpengram.desktop.service"
 
+# The metainfo is a CMake template; fill in the values Telegram/CMakeLists.txt
+# sets (branding_*), so software centres see the real id and name.
 if [ -f "$XDG_DIR/org.owpengram.desktop.metainfo.xml" ]; then
-    install -m 644 "$XDG_DIR/org.owpengram.desktop.metainfo.xml" "$STAGE/usr/share/metainfo/"
+    sed -e "s#@branding_bundle_identifier@#org.owpengram.desktop#g" \
+        -e "s#@branding_short_app_name@#OwpenGram#g" \
+        -e "s#@branding_company_name@#OwpenGram#g" \
+        "$XDG_DIR/org.owpengram.desktop.metainfo.xml" \
+        > "$STAGE/usr/share/metainfo/org.owpengram.desktop.metainfo.xml"
+    chmod 644 "$STAGE/usr/share/metainfo/org.owpengram.desktop.metainfo.xml"
 fi
+
+DOC_DIR="$STAGE/usr/share/doc/$PKG_NAME"
+mkdir -p "$DOC_DIR"
+cat > "$DOC_DIR/copyright" <<'EOF_COPYRIGHT'
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: OwpenGram Desktop
+Source: https://github.com/owpengram/owpengram-desktop-client
+
+Files: *
+Copyright: Telegram Desktop authors, OwpenGram contributors
+License: GPL-3 with OpenSSL exception
+ Based on Telegram Desktop. The full license text, including the OpenSSL
+ exception, is in LICENSE in the source repository; the GPL itself is in
+ /usr/share/common-licenses/GPL-3.
+EOF_COPYRIGHT
 
 INSTALLED_SIZE="$(du -sk "$STAGE/usr" | cut -f1)"
 
@@ -113,18 +137,25 @@ Section: net
 Priority: optional
 Architecture: $ARCH
 Depends: $DEB_DEPENDS
+Recommends: $DEB_RECOMMENDS
 Installed-Size: $INSTALLED_SIZE
 Maintainer: OwpenGram <noreply@example.com>
 Description: OwpenGram Desktop - open messenger for your own server
  Open-source, Telegram-compatible messenger. Use your own server, a public
  one or your Telegram account.
  .
- Portable build - Qt, WebRTC, X11/EGL client libraries are bundled and
- lazy-loaded rather than depended on directly.
+ Portable build - Qt and WebRTC are bundled; GTK 3 and the X11/EGL client
+ libraries are loaded at runtime.
 EOF
 
 OUT="$ROOT/${PKG_NAME}_${VERSION}_${ARCH}.deb"
-dpkg-deb --build --root-owner-group "$STAGE" "$OUT"
+# mktemp/mkdir follow the caller's umask (0002 on Ubuntu gives 0775 dirs):
+# make the package tree 0755/0644, the binary stays 0755.
+chmod -R u+rwX,go+rX,go-w "$STAGE"
+
+# xz, not the zstd newer dpkg-deb defaults to: dpkg before 1.21.18 (Debian
+# 10/11, Ubuntu 18.04/20.04) cannot unpack a zstd .deb.
+dpkg-deb -Zxz --build --root-owner-group "$STAGE" "$OUT"
 
 echo ""
 echo "Built: $OUT"

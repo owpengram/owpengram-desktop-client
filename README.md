@@ -34,7 +34,7 @@ Builds live in the
 | 🍎 macOS | `OwpenGram-macos.dmg` | Open the disk image and drag OwpenGram to Applications. Apple Silicon and Intel. The build is not notarized yet, so the first time you open it, right-click the app and choose **Open**. |
 | 🐧 Ubuntu / Debian | `OwpenGram.deb` | A real distro package for **Ubuntu 18.04+ / Debian 10+** — installs to `/usr/bin`, adds the app-menu entry with proper icons, the `tg://` and `owpg://` link handlers, and a D-Bus activation service. Install with `sudo apt install ./OwpenGram.deb`. |
 | 🐧 Fedora / RHEL | `OwpenGram.rpm` | The same package for **Fedora and Red Hat Enterprise Linux 9+ (Rocky, Alma)** — the same `/usr/bin` install, app-menu entry, icons, link handlers and D-Bus service. Install with `sudo dnf install ./OwpenGram.rpm`. |
-| 🐧 Any modern distro | `OwpenGram` | **Not an installer — the client binary itself.** `chmod +x OwpenGram && ./OwpenGram` and you're in. Qt, WebRTC and the X11/EGL client libraries are bundled and lazy-loaded, so it needs nothing but a current glibc. |
+| 🐧 Any modern distro | `OwpenGram` | **Not an installer — the client binary itself.** `chmod +x OwpenGram && ./OwpenGram` and you're in. Qt and WebRTC are bundled; it needs glibc 2.28+ and GTK 3 (present on any desktop), and loads the X11/Wayland/EGL libraries of your system at runtime. |
 | 🐧 Arch, others | `OwpenGram-linux-x64.tar.gz` | The same binary plus [`install-linux.sh`](install-linux.sh), its icons and desktop files: unpack and run `./install-linux.sh ./OwpenGram` for the app-menu entry and link handlers under `~/.local`, no root needed. |
 
 All Linux files come out of the same portable build, so pick by taste: the

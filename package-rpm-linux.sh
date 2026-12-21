@@ -198,8 +198,8 @@ Recommends:     libpulse.so.0()(64bit)
 OwpenGram is an open-source, Telegram-compatible messenger. Use your own
 server, a public one or your Telegram account, several accounts side by side.
 
-Portable build: Qt, WebRTC and the X11/EGL client libraries are bundled and
-lazy-loaded rather than depended on directly.
+Portable build: Qt and WebRTC are bundled; GTK 3 and the X11/EGL client
+libraries are loaded at runtime.
 
 %install
 cp -a "$STAGE/." "%{buildroot}/"
@@ -222,6 +222,9 @@ fi
 %{_datadir}/dbus-1/services/org.owpengram.desktop.service
 %{_datadir}/metainfo/org.owpengram.desktop.metainfo.xml$ICON_FILES
 EOF
+
+# sed output follows the caller's umask (0002 gives 0664): 0755/0644 only.
+chmod -R u+rwX,go+rX,go-w "$STAGE"
 
 rpmbuild -bb \
     --define "_topdir $WORK/rpmbuild" \
