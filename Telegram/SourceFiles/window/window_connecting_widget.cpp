@@ -16,6 +16,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_account.h"
 #include "mtproto/facade.h"
 #include "mtproto/mtp_instance.h"
+#include "mtproto/mtproto_network_hold.h"
 #include "ui/effects/radial_animation.h"
 #include "ui/widgets/buttons.h"
 #include "ui/painter.h"
@@ -324,7 +325,10 @@ void ConnectionState::refreshState() {
 			&& (Checker().state() == Checker::State::Ready);
 		const auto state = _account->mtp().dcstate();
 		const auto proxy = _account->mtp().proxyEnabled();
-		if (state == MTP::ConnectingState
+		if (MTP::details::InstanceNetworkHeld(&_account->mtp())) {
+			// OwpenGram: nothing to connect to until a server is picked.
+			return { State::Type::Connected, proxy, exposed, under, ready };
+		} else if (state == MTP::ConnectingState
 			|| state == MTP::DisconnectedState
 			|| (state < 0 && state > -600)) {
 			return { State::Type::Connecting, proxy, exposed, under, ready };

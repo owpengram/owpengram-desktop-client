@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mtproto/details/mtproto_dcenter.h"
 #include "mtproto/details/mtproto_rsa_public_key.h"
 #include "mtproto/details/mtproto_server_time.h"
+#include "mtproto/mtproto_network_hold.h"
 #include "mtproto/special_config_request.h"
 #include "mtproto/session.h"
 #include "mtproto/mtproto_config.h"
@@ -233,6 +234,7 @@ private:
 
 	const not_null<Instance*> _instance;
 	const Instance::Mode _mode = Instance::Mode::Normal;
+	const bool _networkHeld = false;
 	const std::unique_ptr<Config> _config;
 	const std::shared_ptr<base::NetworkReachability> _networkReachability;
 
@@ -329,10 +331,14 @@ Instance::Private::Private(
 : Sender(instance)
 , _instance(instance)
 , _mode(mode)
+, _networkHeld(details::TakeNextInstanceNetworkHold()
+	&& (mode == Instance::Mode::Normal))
 , _config(std::move(fields.config))
 , _networkReachability(base::NetworkReachability::Instance())
 , _proxySettings(Core::App().settings().proxy()) {
 	Expects(_config != nullptr);
+
+	details::SetInstanceNetworkHeld(instance, _networkHeld);
 
 	const auto idealThreadPoolSize = QThread::idealThreadCount();
 	_fileSessionThreads.resize(2 * std::max(idealThreadPoolSize / 2, 1));
@@ -525,7 +531,7 @@ rpl::producer<DcId> Instance::Private::mainDcIdValue() const {
 }
 
 void Instance::Private::requestConfig() {
-	if (_configLoader || isKeysDestroyer()) {
+	if (_configLoader || isKeysDestroyer() || _networkHeld) {
 		return;
 	}
 	_configLoader = std::make_unique<ConfigLoader>(
@@ -555,7 +561,7 @@ void Instance::Private::badConfigurationError(const ProxyData &proxy) {
 }
 
 void Instance::Private::syncHttpUnixtime() {
-	if (base::unixtime::http_valid() || _httpUnixtimeLoader) {
+	if (base::unixtime::http_valid() || _httpUnixtimeLoader || _networkHeld) {
 		return;
 	}
 	_httpUnixtimeLoader = std::make_unique<SpecialConfigRequest>([=] {
@@ -2375,6 +2381,7 @@ rpl::lifetime &Instance::lifetime() {
 Instance::~Instance() {
 	_private->prepareToDestroy();
 	details::ForgetServerTime(this);
+	details::SetInstanceNetworkHeld(this, false);
 }
 
 } // namespace MTP

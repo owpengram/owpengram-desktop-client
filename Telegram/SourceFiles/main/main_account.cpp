@@ -21,6 +21,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "mainwidget.h"
 #include "media/audio/media_audio.h"
 #include "mtproto/mtproto_config.h"
+#include "mtproto/mtproto_network_hold.h"
 #include "storage/localstorage.h"
 #include "storage/serialize_common.h"
 #include "storage/serialize_peer.h"
@@ -474,6 +475,9 @@ void Account::startMtp(std::unique_ptr<MTP::Config> config) {
 	fields.config = std::move(config);
 	fields.deviceModel = Platform::DeviceModelPretty();
 	fields.systemVersion = Platform::SystemVersionPretty();
+	// OwpenGram: a signed-out account with no server picked stays offline.
+	MTP::details::HoldNextInstanceNetwork(!_sessionUserId
+		&& !local().readOwpengramServer().has_value());
 	_mtp = std::make_unique<MTP::Instance>(
 		MTP::Instance::Mode::Normal,
 		std::move(fields));

@@ -380,6 +380,10 @@ ServerDetailsBox::ServerDetailsBox(
 			_content,
 			_server.description.isEmpty() ? u"—"_q : _server.description),
 		sectionMargin);
+	if (_server.isTelegram) {
+		// OwpenGram: the client never probes Telegram outside MTProto.
+		return;
+	}
 	_content->add(
 		object_ptr<Ui::FlatLabel>(
 			_content,
@@ -456,6 +460,9 @@ void ServerDetailsBox::prepare() {
 		addButton(tr::lng_close(), [=] { closeBox(); });
 	}
 	setDimensionsToContent(st::boxWidth, _content);
+	if (_server.isTelegram) {
+		return;
+	}
 	Owpengram::CheckServerOnline(_server, crl::guard(this, [=](
 			bool online,
 			int latencyMs) {

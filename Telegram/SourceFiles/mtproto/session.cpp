@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "mtproto/details/mtproto_dcenter.h"
 #include "mtproto/session_private.h"
+#include "mtproto/mtproto_network_hold.h"
 #include "mtproto/mtproto_auth_key.h"
 #include "core/application.h"
 #include "core/core_settings.h"
@@ -227,6 +228,9 @@ void Session::watchDcOptionsChanges() {
 
 void Session::start() {
 	killConnection();
+	if (details::InstanceNetworkHeld(_instance)) {
+		return;
+	}
 	_private = new SessionPrivate(
 		_instance,
 		_thread.get(),
@@ -340,6 +344,9 @@ void Session::needToResumeAndSend() {
 	if (!_private) {
 		DEBUG_LOG(("Session Info: resuming session dcWithShift %1").arg(_shiftedDcId));
 		start();
+		if (!_private) {
+			return;
+		}
 	}
 	const auto captured = _private;
 	const auto ping = base::take(_ping);
