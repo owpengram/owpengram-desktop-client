@@ -760,7 +760,8 @@ namespace {
 	return (key == "lng_open_from_tray")
 		|| (key == "lng_quit_from_tray")
 		|| (key == "lng_mac_menu_show")
-		|| (key == "lng_update_telegram");
+		|| (key == "lng_update_telegram")
+		|| (key == "lng_settings_add_sendto");
 }
 
 } // namespace

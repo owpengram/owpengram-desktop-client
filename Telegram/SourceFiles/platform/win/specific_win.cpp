@@ -160,6 +160,36 @@ void DeleteMyStartLogs() {
 	}
 }
 
+// OwpenGram: older builds named the link Telegram.lnk, which is Telegram
+// Desktop's own name, so only a Telegram.lnk that starts this exe is ours.
+void RemoveLegacyAppLink(const QString &folder) {
+	const auto lnk = folder + u"\\Telegram.lnk"_q;
+	if (!QFile::exists(lnk)) {
+		return;
+	}
+	const auto shellLink = base::WinRT::TryCreateInstance<IShellLink>(
+		CLSID_ShellLink);
+	if (!shellLink) {
+		return;
+	}
+	const auto persistFile = shellLink.try_as<IPersistFile>();
+	const auto path = lnk.toStdWString();
+	if (!persistFile
+		|| !SUCCEEDED(persistFile->Load(path.c_str(), STGM_READ))) {
+		return;
+	}
+	WCHAR target[MAX_PATH] = { 0 };
+	if (!SUCCEEDED(shellLink->GetPath(target, MAX_PATH, nullptr, 0))) {
+		return;
+	}
+	const auto exe = QDir::toNativeSeparators(cExeDir() + cExeName());
+	if (QString::fromWCharArray(target).compare(
+			exe,
+			Qt::CaseInsensitive) == 0) {
+		QFile::remove(lnk);
+	}
+}
+
 bool ManageAppLink(
 		bool create,
 		bool silent,
@@ -188,10 +218,9 @@ bool ManageAppLink(
 		}
 		return false;
 	}
-	const auto lnk = QString::fromWCharArray(startupFolder)
-		+ '\\'
-		+ AppFile.utf16()
-		+ u".lnk"_q;
+	const auto folder = QString::fromWCharArray(startupFolder);
+	RemoveLegacyAppLink(folder);
+	const auto lnk = folder + u"\\OwpenGram.lnk"_q;
 	if (!create) {
 		QFile::remove(lnk);
 		return true;
@@ -477,8 +506,8 @@ void AutostartToggle(bool enabled, Fn<void(bool)> done) {
 		silent,
 		FOLDERID_Startup,
 		L"-autostart",
-		L"Telegram autorun link.\n"
-		"You can disable autorun in Telegram settings.");
+		L"OwpenGram autorun link.\n"
+		"You can disable autorun in OwpenGram settings.");
 	if (done) {
 		done(enabled && success);
 	}
@@ -853,8 +882,8 @@ void psSendToMenu(bool send, bool silent) {
 		silent,
 		FOLDERID_SendTo,
 		L"--",
-		L"Telegram send to link.\n"
-		"You can disable send to menu item in Telegram settings.");
+		L"OwpenGram send to link.\n"
+		"You can disable send to menu item in OwpenGram settings.");
 }
 
 // Stubs while we still support Windows 7.
