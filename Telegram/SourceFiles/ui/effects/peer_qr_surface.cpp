@@ -53,6 +53,7 @@ constexpr auto kBloomDuration = crl::time(800);
 constexpr auto kBloomSpread = 0.6;
 constexpr auto kLogoAppearDuration = crl::time(500);
 constexpr auto kLogoAppearScale = 0.6;
+constexpr auto kLogoMarkScale = 0.7; // Mark height ~58% of the circle.
 constexpr auto kSwapDelay = crl::time(40);
 constexpr auto kSwapDuration = crl::time(450);
 constexpr auto kSwapTravel = crl::time(350);
@@ -423,8 +424,11 @@ struct BackgroundRequest {
 	{
 		auto p = QPainter(&result);
 		auto hq = PainterHighQualityEnabler(p);
+		const auto full = float64(result.width());
+		const auto mark = full * kLogoMarkScale;
+		const auto shift = (full - mark) / 2.;
 		auto svg = QSvgRenderer(Branding::PlaneWhitePath.utf16());
-		svg.render(&p, QRectF(QPointF(), QSizeF(result.size())));
+		svg.render(&p, QRectF(shift, shift, mark, mark));
 	}
 	result.setDevicePixelRatio(ratio);
 	return result;
