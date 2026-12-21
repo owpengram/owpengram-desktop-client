@@ -167,7 +167,9 @@ CloudManager::CloudManager(Instance &langpack)
 		*mtpLifetime = account->mtpMainSessionValue(
 		) | rpl::on_next([=](not_null<MTP::Instance*> instance) {
 			// A server picked in the intro restarts MTP on the same account.
-			const auto scope = Owpengram::ServerScopeKeyForAccount(account);
+			const auto scope = Owpengram::AccountUsesTelegramServer(account)
+				? QString()
+				: Owpengram::ServerScopeKeyForAccount(account);
 			const auto serverChanged = _lastServerScope
 				&& (*_lastServerScope != scope);
 			_lastServerScope = scope;

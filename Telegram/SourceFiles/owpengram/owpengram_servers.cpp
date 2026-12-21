@@ -879,6 +879,11 @@ bool ShouldUseCloudLangPack() {
 	return true;
 }
 
+bool AccountUsesTelegramServer(not_null<Main::Account*> account) {
+	return !ReadSavedServerSelection(account)
+		|| CurrentServerForAccount(account).isTelegram;
+}
+
 QString ResolveServerLogoPath(const QString &logoPath) {
 	if (logoPath.isEmpty()) {
 		return QString();

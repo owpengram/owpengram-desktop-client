@@ -136,6 +136,11 @@ void RestoreServerToAccount(not_null<Main::Account*> account);
 
 [[nodiscard]] bool ShouldUseCloudLangPack();
 
+// True when the account talks to official Telegram: a Telegram selection or
+// no saved selection at all (stock DC options, e.g. a fresh intro account).
+[[nodiscard]] bool AccountUsesTelegramServer(
+	not_null<Main::Account*> account);
+
 void CheckServerOnline(
 	const Server &server,
 	Fn<void(bool online, int latencyMs)> done);
