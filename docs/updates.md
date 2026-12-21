@@ -11,7 +11,8 @@ not used, and must not be: see [Why not upstream's](#why-not-upstreams).
    `OWPENGRAM_BUILD` it was compiled with.
 3. If the release is newer, it downloads the asset for this platform:
    `OwpenGram.exe` on Windows, `OwpenGram-macos.dmg` on macOS, the bare
-   `OwpenGram` binary on Linux (`OwpenGram.deb` for a .deb install).
+   `OwpenGram` binary on Linux (`OwpenGram.deb` for a .deb install,
+   `OwpenGram.rpm` for an .rpm install).
 4. It checks the size and the SHA-256 that GitHub publishes for the asset,
    then stages the file in `<working dir>/owpengram-update/`. On macOS the
    dmg is mounted (`hdiutil attach -nobrowse`), the app is copied out with
@@ -117,6 +118,18 @@ generated: the digest check rejects it and the update is not staged.
   The package version is `<upstream>+o<release>` (`7.5.2+o11.1`, from
   `OWPENGRAM_BUILD=11.1 ./package-deb-linux.sh`), so every release is a newer
   package than the last.
+- **The Fedora / RHEL package.** Same path, `/usr/bin/OwpenGram`, but owned by
+  rpm: when `rpm -qf --quiet /usr/bin/OwpenGram` succeeds, the client
+  downloads `OwpenGram.rpm` and the button runs `pkexec dnf install -y <file>`
+  (`pkexec rpm -U --replacepkgs <file>` where dnf is missing; Fedora 45's rpm
+  refuses our unsigned package there, so that case ends in the box), with the same
+  error box, showing `sudo dnf install <file>`. A binary at that path that rpm
+  does not own keeps the .deb rule above. The package version is the same
+  `<upstream>+o<release>` string (`OWPENGRAM_BUILD=11.1
+  ./package-rpm-linux.sh --docker` -> `7.5.2+o11.1-1`): RPM compares `+` as a
+  separator, so `7.5.2+o11.1` is newer than `7.5.2+o11` and than a dev
+  package's bare `7.5.2`. dnf installs a newer local package as an upgrade; a
+  same-version file is "already installed" and the app just restarts.
 - **Any other read-only install** (Linux: a binary in a folder this user
   cannot write; macOS: `/Applications` for a standard user, a translocated
   app, or one started from the dmg itself). The update is downloaded and
@@ -135,6 +148,7 @@ Where installs land by default:
 | Linux portable `OwpenGram` | wherever the user put it | self-replace if the folder is writable |
 | Linux `OwpenGram-linux-x64.tar.gz` | `install-linux.sh` puts it in `~/.local/bin` | self-replace |
 | Linux `OwpenGram.deb` | `/usr/bin/OwpenGram` | pkexec + apt |
+| Linux `OwpenGram.rpm` | `/usr/bin/OwpenGram` | pkexec + dnf |
 | macOS `OwpenGram-macos.dmg` | dragged to `/Applications` (admin user) or `~/Applications` | bundle swap |
 
 ## Why not upstream's

@@ -73,7 +73,8 @@ struct Release {
 [[nodiscard]] bool Enabled();
 
 // True for the binary our .deb installs, /usr/bin/OwpenGram, on a system
-// with dpkg: such an update is a .deb installed through pkexec.
+// with dpkg: such an update is a .deb installed through pkexec. owpg: also
+// true for the same path owned by our .rpm (rpm -qf), updated with an .rpm.
 [[nodiscard]] bool InstalledByPackage();
 
 // True when a verified download can be applied by replacing this executable
@@ -87,8 +88,8 @@ struct Release {
 
 // The asset this platform downloads: OwpenGram.exe on Windows,
 // OwpenGram-macos.dmg on macOS, the bare OwpenGram binary on Linux (or
-// OwpenGram.deb for a package install). Empty where self-update is not
-// supported.
+// OwpenGram.deb / OwpenGram.rpm for a package install). Empty where
+// self-update is not supported.
 [[nodiscard]] QString WantedAssetName();
 
 // Parses a GitHub "releases/latest" response, or any JSON shaped like one.
@@ -141,7 +142,9 @@ void CleanupAfterUpdate();
 using InstallDoneCallback = Fn<void(bool success, QString errorOutput)>;
 
 // Runs `pkexec apt-get install -y --reinstall <path>` (falling back to
-// `pkexec dpkg -i` if apt-get is missing) on the staged package. `done` is
+// `pkexec dpkg -i` if apt-get is missing) on the staged package -- owpg: or,
+// for an .rpm install, `pkexec dnf install -y <path>` (falling back to
+// `pkexec rpm -U --replacepkgs`). `done` is
 // called on the main thread once it exits, or immediately if nothing is
 // staged or pkexec is missing.
 void InstallStagedPackage(InstallDoneCallback done);

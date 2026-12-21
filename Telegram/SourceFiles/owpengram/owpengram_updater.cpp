@@ -105,7 +105,8 @@ constexpr auto kDefaultFeedUrl = "https://api.github.com/repos/owpengram/"
 	"owpengram-desktop-client/releases/latest";
 constexpr auto kReleasePageUrl = "https://github.com/owpengram/"
 	"owpengram-desktop-client/releases/latest";
-constexpr auto kDebPath = "/usr/bin/OwpenGram";
+// owpg: where both our .deb and our .rpm install the binary.
+constexpr auto kPackagedPath = "/usr/bin/OwpenGram";
 #ifdef Q_OS_MAC
 constexpr auto kMacBundleName = "OwpenGram.app";
 #endif // Q_OS_MAC
@@ -135,6 +136,46 @@ std::optional<Release> PendingRelease;
 // cExeName() is the bundle's name, see base::Integration.
 [[nodiscard]] QString RunningExecutable() {
 	return cExeDir() + cExeName();
+}
+
+enum class PackageKind {
+	None,
+	Deb,
+	Rpm,
+};
+
+// owpg: which package manager installed this binary. Our .deb and our .rpm
+// both put it at kPackagedPath, so the path alone cannot tell them apart:
+// rpm is asked whether it owns the file, and anything rpm does not own keeps
+// the original .deb rule (that path on a system with dpkg). Computed once;
+// Enabled() asks first, on the main thread, before any download starts.
+[[nodiscard]] PackageKind InstalledPackageKind() {
+	static const auto result = [] {
+		if (!Platform::IsLinux()
+			|| RunningExecutable() != QString::fromLatin1(kPackagedPath)) {
+			return PackageKind::None;
+		}
+		const auto rpm = QStandardPaths::findExecutable(u"rpm"_q);
+		if (!rpm.isEmpty()) {
+			auto query = QProcess();
+			query.setStandardOutputFile(QProcess::nullDevice());
+			query.setStandardErrorFile(QProcess::nullDevice());
+			query.start(rpm, {
+				u"-qf"_q,
+				u"--quiet"_q,
+				QString::fromLatin1(kPackagedPath),
+			});
+			if (query.waitForFinished(5000)
+				&& query.exitStatus() == QProcess::NormalExit
+				&& query.exitCode() == 0) {
+				return PackageKind::Rpm;
+			}
+		}
+		return QStandardPaths::findExecutable(u"dpkg"_q).isEmpty()
+			? PackageKind::None
+			: PackageKind::Deb;
+	}();
+	return result;
 }
 
 [[nodiscard]] QString BackupPath() {
@@ -397,7 +438,13 @@ QString WantedAssetName() {
 	} else if constexpr (Platform::IsLinux()) {
 		// A .deb install fetches the package, not the portable binary: it
 		// cannot replace itself, but pkexec + apt can install a .deb.
-		return InstalledByPackage() ? u"OwpenGram.deb"_q : u"OwpenGram"_q;
+		// owpg: the same for an .rpm install, through pkexec + dnf.
+		switch (InstalledPackageKind()) {
+		case PackageKind::Deb: return u"OwpenGram.deb"_q;
+		case PackageKind::Rpm: return u"OwpenGram.rpm"_q;
+		case PackageKind::None: break;
+		}
+		return u"OwpenGram"_q;
 	} else {
 		return QString();
 	}
@@ -407,14 +454,12 @@ bool InstalledByPackage() {
 	if constexpr (!Platform::IsLinux()) {
 		return false;
 	}
-	// A .deb puts the binary in /usr/bin and dpkg owns it from then on;
-	// replacing it behind the package manager's back leaves its database
-	// describing a file that is no longer there. Only that exact path: a
-	// .deb installed for a binary somewhere else would never replace it.
-	static const auto result = (RunningExecutable()
-			== QString::fromLatin1(kDebPath))
-		&& !QStandardPaths::findExecutable(u"dpkg"_q).isEmpty();
-	return result;
+	// A .deb (owpg: or an .rpm) puts the binary in /usr/bin and the package
+	// manager owns it from then on; replacing it behind the package
+	// manager's back leaves its database describing a file that is no
+	// longer there. Only that exact path: a package installed for a binary
+	// somewhere else would never replace it.
+	return InstalledPackageKind() != PackageKind::None;
 }
 
 bool Enabled() {
@@ -763,7 +808,23 @@ void InstallStagedPackage(InstallDoneCallback done) {
 	const auto aptGet = QStandardPaths::findExecutable(u"apt-get"_q);
 	const auto dpkg = QStandardPaths::findExecutable(u"dpkg"_q);
 	auto args = QStringList();
-	if (!aptGet.isEmpty()) {
+	if (InstalledPackageKind() == PackageKind::Rpm) {
+		// owpg: dnf resolves the .rpm's dependencies from a local path the
+		// way apt does for a .deb; plain `rpm -U` is the fallback where dnf
+		// is missing. Every release has a newer package version (see
+		// package-rpm-linux.sh), so no reinstall flag is needed;
+		// --replacepkgs only keeps rpm from failing on a same-version file.
+		const auto dnf = QStandardPaths::findExecutable(u"dnf"_q);
+		const auto rpm = QStandardPaths::findExecutable(u"rpm"_q);
+		if (!dnf.isEmpty()) {
+			args = QStringList{ dnf, u"install"_q, u"-y"_q, path };
+		} else if (!rpm.isEmpty()) {
+			args = QStringList{ rpm, u"-U"_q, u"--replacepkgs"_q, path };
+		} else {
+			done(false, u"Neither dnf nor rpm was found."_q);
+			return;
+		}
+	} else if (!aptGet.isEmpty()) {
 		args = QStringList{
 			aptGet,
 			u"install"_q,
@@ -853,7 +914,9 @@ void HandleReadyButtonClick() {
 					lt_error,
 					error,
 					lt_command,
-					u"sudo apt install "_q + staged),
+					((InstalledPackageKind() == PackageKind::Rpm)
+						? u"sudo dnf install "_q // owpg: .rpm install
+						: u"sudo apt install "_q) + staged),
 				.confirmed = [](Fn<void()> close) {
 					File::OpenUrl(QString::fromLatin1(kReleasePageUrl));
 					close();

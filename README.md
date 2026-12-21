@@ -33,13 +33,15 @@ Builds live in the
 | 🪟 Windows | `OwpenGram.exe` | **The client itself, no installer** — put it in a folder of its own and run it. Windows 10/11 x64, built against Qt 6 like the official Windows client. |
 | 🍎 macOS | `OwpenGram-macos.dmg` | Open the disk image and drag OwpenGram to Applications. Apple Silicon and Intel. The build is not notarized yet, so the first time you open it, right-click the app and choose **Open**. |
 | 🐧 Ubuntu / Debian | `OwpenGram.deb` | A real distro package for **Ubuntu 18.04+ / Debian 10+** — installs to `/usr/bin`, adds the app-menu entry with proper icons, the `tg://` and `owpg://` link handlers, and a D-Bus activation service. Install with `sudo apt install ./OwpenGram.deb`. |
+| 🐧 Fedora / RHEL | `OwpenGram.rpm` | The same package for **Fedora and Red Hat Enterprise Linux 9+ (Rocky, Alma)** — the same `/usr/bin` install, app-menu entry, icons, link handlers and D-Bus service. Install with `sudo dnf install ./OwpenGram.rpm`. |
 | 🐧 Any modern distro | `OwpenGram` | **Not an installer — the client binary itself.** `chmod +x OwpenGram && ./OwpenGram` and you're in. Qt, WebRTC and the X11/EGL client libraries are bundled and lazy-loaded, so it needs nothing but a current glibc. |
-| 🐧 Fedora, Arch, others | `OwpenGram-linux-x64.tar.gz` | The same binary plus [`install-linux.sh`](install-linux.sh), its icons and desktop files: unpack and run `./install-linux.sh ./OwpenGram` for the app-menu entry and link handlers under `~/.local`, no root needed. |
+| 🐧 Arch, others | `OwpenGram-linux-x64.tar.gz` | The same binary plus [`install-linux.sh`](install-linux.sh), its icons and desktop files: unpack and run `./install-linux.sh ./OwpenGram` for the app-menu entry and link handlers under `~/.local`, no root needed. |
 
 All Linux files come out of the same portable build, so pick by taste: the
-`.deb` if you want OwpenGram registered as an installed app, the bare binary if
-you'd rather keep it self-contained or your distro isn't Debian-based. On a
-Debian-based distro you can use either.
+`.deb` or `.rpm` if you want OwpenGram registered as an installed app, the bare
+binary if you'd rather keep it self-contained or your distro is neither
+Debian- nor Fedora-based. Both packages update themselves from the app, through
+the system's password prompt.
 
 `tg://` and `owpg://` links work in both cases — the app registers itself as
 their handler on first launch, no install step involved. What the `.deb` adds is
@@ -188,18 +190,23 @@ Then, optionally:
 ```bash
 ./install-linux.sh          # per-user install into ~/.local (no root)
 ./package-deb-linux.sh      # -> owpengram-desktop_<version>_amd64.deb
+./package-rpm-linux.sh --docker   # -> owpengram-desktop-<version>-1.x86_64.rpm
 ```
 
 For a release build set the release number and, on a machine with little RAM
 per core, the compile job count: `OWPENGRAM_BUILD=10 OWPENGRAM_BUILD_JOBS=4
-scripts/build-linux.sh --docker`. Releases ship the package as `OwpenGram.deb`
-and the binary as `OwpenGram` — the built-in updater looks for exactly those
-names.
+scripts/build-linux.sh --docker`, then package with the same number:
+`OWPENGRAM_BUILD=10 ./package-deb-linux.sh` and `OWPENGRAM_BUILD=10
+./package-rpm-linux.sh --docker`. Releases ship the packages as `OwpenGram.deb`
+and `OwpenGram.rpm` and the binary as `OwpenGram` — the built-in updater looks
+for exactly those names.
 
 `install-linux.sh` gives you the app-menu entry, icons, D-Bus service and a
 `~/.local/bin/OwpenGram` on `PATH` without touching system directories;
 `package-deb-linux.sh` produces the release `.deb` and needs only `dpkg-deb` —
-it runs fine on Arch.
+it runs fine on Arch. `package-rpm-linux.sh` produces the release `.rpm` with
+`rpmbuild`; `--docker` runs it in an `almalinux:9` container, so any machine
+with Docker can make it.
 
 **Requirements:** native mode — Arch/Manjaro (pacman-based) or a distro with
 equivalent packages, CMake, Ninja, Git. Portable mode — Docker.
