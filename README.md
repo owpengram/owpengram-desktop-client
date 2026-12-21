@@ -30,12 +30,19 @@ Builds live in the
 
 | Platform | File | What it is |
 |---|---|---|
-| 🪟 Windows | `OwpenGram.exe` | **The client itself, no installer** — put it in a folder of its own and run it. Windows 10/11 x64, built against Qt 6 like the official Windows client. |
+| 🪟 Windows | `OwpenGram-setup-x64.exe` | **The installer — pick this one.** Installs for your Windows user only, no admin rights: Start menu and desktop shortcuts, `tg://` and `owpg://` links, an entry in *Apps & features* to remove it. Already using `OwpenGram.exe`? Setup offers to copy your accounts over. Windows 10/11 x64. |
+| 🪟 Windows, portable | `OwpenGram.exe` | **The client itself, no installer** — put it in a folder of its own and run it; it keeps its data next to itself. Windows 10/11 x64, built against Qt 6 like the official Windows client. |
 | 🍎 macOS | `OwpenGram-macos.dmg` | Open the disk image and drag OwpenGram to Applications. Apple Silicon and Intel. The build is not notarized yet, so the first time you open it, right-click the app and choose **Open**. |
 | 🐧 Ubuntu / Debian | `OwpenGram.deb` | A real distro package for **Ubuntu 18.04+ / Debian 10+** — installs to `/usr/bin`, adds the app-menu entry with proper icons, the `tg://` and `owpg://` link handlers, and a D-Bus activation service. Install with `sudo apt install ./OwpenGram.deb`. |
 | 🐧 Fedora / RHEL | `OwpenGram.rpm` | The same package for **Fedora and Red Hat Enterprise Linux 9+ (Rocky, Alma)** — the same `/usr/bin` install, app-menu entry, icons, link handlers and D-Bus service. Install with `sudo dnf install ./OwpenGram.rpm`. |
 | 🐧 Any modern distro | `OwpenGram` | **Not an installer — the client binary itself.** `chmod +x OwpenGram && ./OwpenGram` and you're in. Qt and WebRTC are bundled; it needs glibc 2.28+ and GTK 3 (present on any desktop), and loads the X11/Wayland/EGL libraries of your system at runtime. |
 | 🐧 Arch, others | `OwpenGram-linux-x64.tar.gz` | The same binary plus [`install-linux.sh`](install-linux.sh), its icons and desktop files: unpack and run `./install-linux.sh ./OwpenGram` for the app-menu entry and link handlers under `~/.local`, no root needed. |
+
+On Windows both files are the same app and both update themselves. The
+installer puts it in `%LOCALAPPDATA%\Programs\OwpenGram` (your accounts live
+next to it in `tdata`; uninstalling asks before deleting them). Neither file is
+code-signed yet, so Windows SmartScreen may say *Windows protected your PC*:
+click **More info → Run anyway**.
 
 All Linux files come out of the same portable build, so pick by taste: the
 `.deb` or `.rpm` if you want OwpenGram registered as an installed app, the bare
@@ -154,6 +161,16 @@ MSBuild step, and remembers your answers in `.owpengram-build.local.json`
 (gitignored). It also asks for the build's **release number** (`N` or `N.M`, as
 in the GitHub tag `ON` / `ON.M`); blank means a local build without self-update, and the
 `OWPENGRAM_BUILD` environment variable skips the question.
+
+A Release build then packs the installer `out\Release\OwpenGram-setup-x64.exe`
+next to `OwpenGram.exe`, with the free [Inno Setup 6](https://jrsoftware.org/isinfo.php)
+(install it once per user, no admin: `innosetup-6.x.exe /VERYSILENT /CURRENTUSER /NOICONS`).
+A release build (number other than 0) fails without it; `-NoInstaller` skips
+it. To repack an existing exe:
+`scripts\build-windows-installer.ps1 -Exe out\Release\OwpenGram.exe -Release 11`.
+The setup script is `scripts/windows-installer/OwpenGram.iss`. A release ships
+**both** files: the in-app updater downloads exactly `OwpenGram.exe`, so never
+rename or drop it.
 
 **Requirements:** Visual Studio 2022 Build Tools with the MSVC 14.44 (v143)
 toolset, Python 3.10, Git. x64 builds against **Qt 6**, the upstream default

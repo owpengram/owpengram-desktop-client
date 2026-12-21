@@ -145,11 +145,20 @@ Where installs land by default:
 | Install | Location | Update |
 |---|---|---|
 | Windows `OwpenGram.exe` | anywhere; `Program Files` elevates once (UAC) | self-replace |
+| Windows `OwpenGram-setup-x64.exe` | `%LOCALAPPDATA%\Programs\OwpenGram` (per user, no UAC) | self-replace (downloads `OwpenGram.exe`, like the portable one) |
 | Linux portable `OwpenGram` | wherever the user put it | self-replace if the folder is writable |
 | Linux `OwpenGram-linux-x64.tar.gz` | `install-linux.sh` puts it in `~/.local/bin` | self-replace |
 | Linux `OwpenGram.deb` | `/usr/bin/OwpenGram` | pkexec + apt |
 | Linux `OwpenGram.rpm` | `/usr/bin/OwpenGram` | pkexec + dnf |
 | macOS `OwpenGram-macos.dmg` | dragged to `/Applications` (admin user) or `~/Applications` | bundle swap |
+
+The Windows installer (`scripts/windows-installer/OwpenGram.iss`, Inno Setup)
+installs the very same single `OwpenGram.exe`, only per user into a writable
+folder, so the updater needs nothing special for it: it downloads
+`OwpenGram.exe` and swaps it in place, no UAC. The version shown in *Apps &
+features* is the one the installer put there; it does not follow later
+self-updates (cosmetic). Running a newer installer over an installed copy
+just replaces the exe and keeps `tdata`.
 
 ## Why not upstream's
 

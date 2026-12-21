@@ -8,7 +8,9 @@ param(
     [string]$Configuration = 'Release',
     # Don't start the live LAN build page (http://<this-pc>:8090). The full
     # log is still written to logs\build-windows.log.
-    [switch]$NoMonitor
+    [switch]$NoMonitor,
+    # Skip packing OwpenGram-setup-x64.exe after a Release build.
+    [switch]$NoInstaller
 )
 
 Set-StrictMode -Version Latest
@@ -404,6 +406,20 @@ try {
         $exe = Join-Path $RepoRoot "out\$Configuration\$name"
         if (Test-Path $exe) {
             Write-Ok "EXE: $exe"
+            # The installer (OwpenGram-setup-x64.exe) ships next to the bare
+            # exe in every release: a release build without it fails here,
+            # a dev build only warns. The exe itself is already built.
+            if ($Configuration -eq 'Release' -and -not $NoInstaller) {
+                Write-Step 'Windows installer (Inno Setup)'
+                & (Join-Path $ScriptDir 'build-windows-installer.ps1') -Exe $exe -Release $OwpengramBuild
+                if ($LASTEXITCODE -eq 0) {
+                    Write-Ok "Installer: $(Join-Path (Split-Path $exe) 'OwpenGram-setup-x64.exe')"
+                } elseif ($OwpengramBuild -ne '0') {
+                    throw 'Installer step failed. Fix it and rerun scripts\build-windows-installer.ps1 (the exe is built).'
+                } else {
+                    Write-Host '[WARN] Installer not built (dev build, continuing).' -ForegroundColor Yellow
+                }
+            }
             Close-BuildLog 0
             exit 0
         }
