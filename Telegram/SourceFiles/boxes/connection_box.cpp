@@ -14,6 +14,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "base/weak_ptr.h"
 #include "boxes/abstract_box.h" // Ui::show().
 #include "core/application.h"
+#include "core/branding.h"
 #include "core/core_settings.h"
 #include "core/local_url_handlers.h"
 #include "lang/lang_keys.h"
@@ -68,6 +69,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtGui/QGuiApplication>
 #include <QtGui/QClipboard>
 #include <QtWidgets/QTextEdit>
+#include <QtSvg/QSvgRenderer>
 
 namespace {
 
@@ -211,7 +213,8 @@ struct TopButtonMenuState {
 		p.setBrush(ProxyQrActiveColor());
 		p.setPen(Qt::NoPen);
 		p.drawEllipse(QRect(QPoint(), size));
-		st::introQrPlane.paintInCenter(p, QRect(QPoint(), size));
+		auto svg = QSvgRenderer(Branding::PlaneWhitePath.utf16());
+		svg.render(&p, QRectF(QPointF(), QSizeF(size)));
 	}
 	return result;
 }
