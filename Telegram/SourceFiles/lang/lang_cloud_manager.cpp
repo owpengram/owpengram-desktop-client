@@ -173,13 +173,10 @@ CloudManager::CloudManager(Instance &langpack)
 			const auto serverChanged = _lastServerScope
 				&& (*_lastServerScope != scope);
 			_lastServerScope = scope;
-			if (scope.isEmpty()
-				&& account->sessionExists()
-				&& !_langpack.isCustom()
-				&& _langpack.resetOfficialTelegramProductCopy()) {
-				Local::writeLangPack();
-			}
 			_api.emplace(instance);
+			if (!scope.isEmpty()) {
+				requestProductCopy();
+			}
 			if (serverChanged) {
 				requestLangPackDifference(Pack::Current, true);
 				requestLangPackDifference(Pack::Base, true);
@@ -229,6 +226,26 @@ mtpRequestId CloudManager::packRequestId(Pack pack) const {
 	return (pack != Pack::Base)
 		? _langPackRequestId
 		: _langPackBaseRequestId;
+}
+
+void CloudManager::requestProductCopy() {
+	_api->request(base::take(_productCopyRequestId)).cancel();
+	const auto code = _langpack.cloudLangCode(Pack::Current);
+	if (_langpack.isCustom() || code.isEmpty()) {
+		return;
+	}
+	_productCopyRequestId = _api->request(MTPlangpack_GetStrings(
+		MTP_string(CloudLangPackName()),
+		MTP_string(code),
+		MTP_vector<MTPstring>(Instance::ProductCopyKeysRequest())
+	)).done([=](const MTPVector<MTPLangPackString> &result) {
+		_productCopyRequestId = 0;
+		if (_langpack.cloudLangCode(Pack::Current) == code) {
+			_langpack.applyProductCopy(result);
+		}
+	}).fail([=] {
+		_productCopyRequestId = 0;
+	}).send();
 }
 
 void CloudManager::requestLangPackDifference(Pack pack, bool force) {

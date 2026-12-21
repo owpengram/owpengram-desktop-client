@@ -76,6 +76,7 @@ private:
 	Language findOfferedLanguage() const;
 
 	void requestLanguageAndSwitch(const QString &id, bool warning);
+	void requestProductCopy();
 	void applyLangPackData(Pack pack, const MTPDlangPackDifference &data);
 	void switchLangPackId(const Language &data);
 	void changeIdAndReInitConnection(const Language &data);
@@ -95,6 +96,7 @@ private:
 	mtpRequestId _langPackRequestId = 0;
 	mtpRequestId _langPackBaseRequestId = 0;
 	mtpRequestId _languagesRequestId = 0;
+	mtpRequestId _productCopyRequestId = 0;
 
 	QString _offerSwitchToId;
 	bool _restartAfterSwitch = false;

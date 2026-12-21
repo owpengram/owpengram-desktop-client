@@ -85,6 +85,8 @@ public:
 	// client's own text shows on Telegram accounts. Returns true when a
 	// value was dropped.
 	bool resetOfficialTelegramProductCopy();
+	[[nodiscard]] static QVector<MTPstring> ProductCopyKeysRequest();
+	void applyProductCopy(const MTPVector<MTPLangPackString> &strings);
 	static std::map<ushort, QString> ParseStrings(
 		const MTPVector<MTPLangPackString> &strings);
 
