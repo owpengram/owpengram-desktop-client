@@ -745,7 +745,28 @@ namespace {
 		|| (key == "lng_update_telegram");
 }
 
+// OwpenGram: Telegram's own text for these describes Telegram Desktop.
+const char *const kOfficialTelegramProductCopyKeys[] = {
+	"lng_intro_about",
+	"lng_about_text1",
+};
+
 } // namespace
+
+bool Instance::resetOfficialTelegramProductCopy() {
+	auto result = _base && _base->resetOfficialTelegramProductCopy();
+	for (const auto key : kOfficialTelegramProductCopyKeys) {
+		const auto bytes = QByteArray(key);
+		if (_nonDefaultValues.contains(bytes)) {
+			resetValue(bytes);
+			result = true;
+		}
+	}
+	if (result && !_derived) {
+		_updated.fire({});
+	}
+	return result;
+}
 
 void Instance::applyValue(const QByteArray &key, const QByteArray &value) {
 	if (IsClientIdentityKey(key)) {

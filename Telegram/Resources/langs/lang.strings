@@ -408,7 +408,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_edit_caption_attach" = "Sorry, you can't attach new media while editing a message.";
 "lng_edit_caption_voice" = "Sorry, you can't edit messages when you have an unsent voice message.";
 
-"lng_intro_about" = "Welcome to the official OwpenGram Desktop app.\nIt's fast and secure.";
+"lng_intro_about" = "Your messenger. Your server. Your rules.\nOpen source, free and Telegram-compatible.";
 "lng_start_msgs" = "Start Messaging";
 
 "lng_intro_next" = "Next";
@@ -1376,7 +1376,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_settings_rename_device_title" = "Rename current device";
 "lng_settings_manage_local_storage" = "Manage local storage";
 "lng_settings_ask_question" = "Ask a Question";
-"lng_settings_ask_sure" = "Please note that OwpenGram Support is done by volunteers. We try to respond as quickly as possible, but it may take a while.\n\nPlease take a look at the OwpenGram FAQ: it has important troubleshooting tips and answers to most questions.";
+"lng_settings_ask_sure" = "Your question will go to this server's support team. We try to answer quickly, but it may take a while.\n\nPlease check the FAQ first: the answer may already be there.";
 "lng_settings_faq_button" = "Go to FAQ";
 "lng_settings_ask_ok" = "Ask a Volunteer";
 "lng_settings_faq" = "Telegram FAQ";
@@ -6223,7 +6223,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_upload_show_file" = "Show file";
 
 "lng_about_version" = "version {version}";
-"lng_about_text1" = "Official free messaging app based on {api_link}\nfor speed and security.";
+"lng_about_text1" = "Free open-source messenger based on {api_link}\nfor your own server, a public one or Telegram.";
 "lng_about_text1_api" = "Telegram API";
 "lng_about_text2" = "This software is licensed under {gpl_link} version 3.\nSource code is available on {github_link}.";
 "lng_about_text3" = "Visit the {faq_link} for more info.";

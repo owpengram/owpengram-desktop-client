@@ -80,6 +80,11 @@ public:
 	void applyDifference(
 		Pack pack,
 		const MTPDlangPackDifference &difference);
+	// OwpenGram: drops the official Telegram pack's values for the keys
+	// that describe the app itself (intro hero line, About box), so the
+	// client's own text shows on Telegram accounts. Returns true when a
+	// value was dropped.
+	bool resetOfficialTelegramProductCopy();
 	static std::map<ushort, QString> ParseStrings(
 		const MTPVector<MTPLangPackString> &strings);
 

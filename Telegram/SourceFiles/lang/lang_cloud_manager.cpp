@@ -167,6 +167,12 @@ CloudManager::CloudManager(Instance &langpack)
 		const auto scope = Owpengram::ServerScopeKeyForAccount(account);
 		const auto serverChanged = _lastServerScope && (*_lastServerScope != scope);
 		_lastServerScope = scope;
+		if (scope.isEmpty()
+			&& account->sessionExists()
+			&& !_langpack.isCustom()
+			&& _langpack.resetOfficialTelegramProductCopy()) {
+			Local::writeLangPack();
+		}
 		*mtpLifetime = account->mtpMainSessionValue(
 		) | rpl::on_next([=](not_null<MTP::Instance*> instance) {
 			_api.emplace(instance);
@@ -404,6 +410,9 @@ void CloudManager::applyLangPackData(
 		requestLangPackDifference(pack);
 	} else if (!data.vstrings().v.isEmpty()) {
 		_langpack.applyDifference(pack, data);
+		if (_lastServerScope && _lastServerScope->isEmpty()) {
+			_langpack.resetOfficialTelegramProductCopy();
+		}
 		Local::writeLangPack();
 	} else if (_restartAfterSwitch) {
 		Local::writeLangPack();
