@@ -74,7 +74,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 namespace {
 
 constexpr auto kSaveSettingsDelayedTimeout = crl::time(1000);
-constexpr auto kQrLogoMarkScale = 0.7;
+constexpr auto kQrLogoMarkScale = 0.78;
+constexpr auto kQrLogoMarkShiftX = -0.0082;
+constexpr auto kQrLogoMarkShiftY = 0.0074;
 
 using ProxyData = MTP::ProxyData;
 
@@ -218,7 +220,11 @@ struct TopButtonMenuState {
 		const auto mark = full * kQrLogoMarkScale;
 		const auto shift = (full - mark) / 2.;
 		auto svg = QSvgRenderer(Branding::PlaneWhitePath.utf16());
-		svg.render(&p, QRectF(shift, shift, mark, mark));
+		svg.render(&p, QRectF(
+			shift + full * kQrLogoMarkShiftX,
+			shift + full * kQrLogoMarkShiftY,
+			mark,
+			mark));
 	}
 	return result;
 }
