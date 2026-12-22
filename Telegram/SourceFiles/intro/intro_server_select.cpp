@@ -178,25 +178,20 @@ ServerRow::ServerRow(
 		_join();
 	});
 
-	if (_server.isTelegram) {
-		// OwpenGram: no probe to Telegram before it is picked.
-		_status->hide();
-	} else {
-		_checkingAnimation.init([=](crl::time) {
-			if (_online.has_value()) {
-				return false;
-			}
-			update();
-			return true;
-		});
-		_checkingAnimation.start();
+	_checkingAnimation.init([=](crl::time) {
+		if (_online.has_value()) {
+			return false;
+		}
+		update();
+		return true;
+	});
+	_checkingAnimation.start();
 
-		Owpengram::CheckServerOnline(_server, crl::guard(this, [=](
-				bool online,
-				int latencyMs) {
-			setStatus(online, latencyMs);
-		}));
-	}
+	Owpengram::CheckServerOnline(_server, crl::guard(this, [=](
+			bool online,
+			int latencyMs) {
+		setStatus(online, latencyMs);
+	}));
 
 	resize(parent->width(), st::introServerRowHeight);
 	updateLayout();
@@ -249,7 +244,7 @@ void ServerRow::updateLayout() {
 
 	const auto dotSize = st::introServerRowStatusDot;
 	const auto dotTop = statusTop + (_status->height() - dotSize) / 2;
-	_dotRect = _server.isTelegram ? QRect() : QRect(
+	_dotRect = QRect(
 		statusLeft - dotSize - st::introServerRowStatusDotSkip,
 		dotTop,
 		dotSize,
