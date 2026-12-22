@@ -1742,6 +1742,7 @@ PRIVATE
     owpengram/claude/claude_access_store.h
     owpengram/claude/claude_confirm.cpp
     owpengram/claude/claude_confirm.h
+    owpengram/claude/claude_environment_rules.h
     owpengram/claude/claude_http_request.h
     owpengram/claude/claude_mcp_server.cpp
     owpengram/claude/claude_mcp_server.h

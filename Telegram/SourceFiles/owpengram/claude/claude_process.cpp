@@ -13,6 +13,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "main/main_session.h"
 #include "owpengram/claude/claude_access_rules.h"
 #include "owpengram/claude/claude_access_store.h"
+#include "owpengram/claude/claude_environment_rules.h"
 #include "owpengram/claude/claude_sessions.h"
 #include "owpengram/claude/claude_tools.h"
 #include "logs.h"
@@ -266,6 +267,13 @@ QProcessEnvironment ClaudeEnvironment(
 	// GUI apps do not inherit the login PATH: claude's node / helpers must
 	// still resolve.
 	auto env = QProcessEnvironment::systemEnvironment();
+	const auto nested = env.contains(
+		QString::fromLatin1(kNestedSessionMark));
+	for (const auto &name : env.keys()) {
+		if (DropInherited(name.toStdString(), nested)) {
+			env.remove(name);
+		}
+	}
 	const auto dirs = QStringList{
 		QFileInfo(binary).absolutePath(),
 		u"/opt/homebrew/bin"_q,
