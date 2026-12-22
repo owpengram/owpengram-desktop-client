@@ -329,7 +329,15 @@ ServerSelectWidget::ServerSelectWidget(
 	this,
 	rpl::single(tr::lng_owpengram_server_add(tr::now)),
 	st::introServerAddButton)
-, _statusTimer([=] { rebuildList(); }) {
+, _statusTimer([=] {
+	// OwpenGram: no online probes while the picker is not on screen
+	// (another intro step, window in tray); activate() probes at once
+	// when the picker comes back.
+	if (!isVisible()) {
+		return;
+	}
+	rebuildList();
+}) {
 	// Use empty strings so Step's built-in title/description are invisible
 	setTitleText(rpl::single(QString()));
 	setDescriptionText(TextWithEntities());
@@ -377,6 +385,9 @@ ServerSelectWidget::ServerSelectWidget(
 	// than only after leaving and re-entering this screen.
 	Owpengram::CustomServersChanges(
 	) | rpl::on_next([=] {
+		if (!isVisible()) {
+			return; // OwpenGram: activate() rebuilds (and probes) on return.
+		}
 		rebuildList();
 	}, lifetime());
 }
