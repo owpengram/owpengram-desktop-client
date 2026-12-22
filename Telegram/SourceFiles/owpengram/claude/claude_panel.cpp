@@ -80,6 +80,11 @@ namespace {
 	return QFile::copy(path, target) ? target : QString();
 }
 
+[[nodiscard]] bool ScopeNeedsChat(SessionScope scope) {
+	return (scope == SessionScope::Temporary)
+		|| (scope == SessionScope::Chat);
+}
+
 } // namespace
 
 QString ScopeText(SessionScope scope) {
@@ -165,10 +170,20 @@ PanelWidget::PanelWidget(
 	_auth.get(),
 	QString(),
 	st::owpengramClaudePanelSubText))
-, _authButton(Ui::CreateChild<Ui::LinkButton>(_auth.get(), QString())) {
+, _authButton(Ui::CreateChild<Ui::LinkButton>(_auth.get(), QString()))
+, _access(Ui::CreateChild<Ui::RpWidget>(this))
+, _accessText(Ui::CreateChild<Ui::FlatLabel>(
+	_access.get(),
+	QString(),
+	st::owpengramClaudePanelSubText))
+, _accessButton(Ui::CreateChild<Ui::RoundButton>(
+	_access.get(),
+	rpl::single(QString()),
+	st::owpengramClaudePanelAccessButton)) {
 	setupTop();
 	setupInput();
 	setupAuth();
+	setupAccess();
 
 	auto &state = PanelStateFor(controller);
 	state.widgets = state.widgets.current() + 1;
@@ -279,9 +294,9 @@ void PanelWidget::setupAuth() {
 	_authText->setAttribute(Qt::WA_TransparentForMouseEvents);
 	AuthStatusValue(
 	) | rpl::on_next([=](const AuthStatus &status) {
-		const auto shown = status.loginRunning
+		_authShown = status.loginRunning
 			|| (status.known && !status.loggedIn);
-		_auth->setVisible(shown);
+		_auth->setVisible(_authShown);
 		if (status.loginRunning) {
 			_authText->setText(
 				tr::lng_owpengram_claude_auth_waiting(tr::now));
@@ -309,7 +324,8 @@ void PanelWidget::setupAuth() {
 }
 
 int PanelWidget::updateAuthGeometry(int width) {
-	if (_auth->isHidden()) {
+	if (!_authShown) {
+		_auth->resize(width, 0);
 		return 0;
 	}
 	const auto &padding = st::owpengramClaudePanelFeedPadding;
@@ -322,6 +338,68 @@ int PanelWidget::updateAuthGeometry(int width) {
 	_authButton->moveToLeft(padding.left(), buttonTop, width);
 	const auto height = buttonTop + _authButton->height();
 	_auth->resize(width, height);
+	return height;
+}
+
+void PanelWidget::setupAccess() {
+	_access->hide();
+	_accessText->setAttribute(Qt::WA_TransparentForMouseEvents);
+	_accessButton->setTextTransform(
+		Ui::RoundButtonTextTransform::NoTransform);
+	_accessButton->setClickedCallback([=] {
+		if (!_model) {
+			return;
+		}
+		const auto &key = _model->accountKey();
+		if (ScopeNeedsChat(_model->scope())) {
+			Access().setChatOverride(key, _model->peer(), Level::Read);
+		} else {
+			Access().setAccountDefault(key, Level::Read);
+		}
+	});
+	Access().changes() | rpl::on_next([=] {
+		updateAccess();
+	}, _access->lifetime());
+}
+
+void PanelWidget::updateAccess() {
+	if (!_model) {
+		return;
+	}
+	const auto &access = Access();
+	const auto &key = _model->accountKey();
+	_accessShown = !key.isEmpty() && NeedsReadGrant(
+		_model->scope(),
+		access.accountDefault(key),
+		access.chatOverride(key, _model->peer()),
+		access.hasOverrideAtLeast(key, Level::Read));
+	const auto chat = ScopeNeedsChat(_model->scope());
+	_accessText->setText(chat
+		? tr::lng_owpengram_claude_access_chat(tr::now)
+		: tr::lng_owpengram_claude_access_account(tr::now));
+	_accessButton->setText(rpl::single(chat
+		? tr::lng_owpengram_claude_access_allow_chat(tr::now)
+		: tr::lng_owpengram_claude_access_allow_account(tr::now)));
+	_access->setVisible(_accessShown);
+	updateControlsGeometry();
+}
+
+int PanelWidget::updateAccessGeometry(int width) {
+	if (!_accessShown) {
+		_access->resize(width, 0);
+		return 0;
+	}
+	const auto &padding = st::owpengramClaudePanelFeedPadding;
+	const auto inner = std::max(width - padding.left() - padding.right(), 1);
+	_accessText->resizeToWidth(inner);
+	_accessText->moveToLeft(padding.left(), padding.top(), width);
+	const auto buttonTop = _accessText->y()
+		+ _accessText->height()
+		+ st::owpengramClaudePanelNoticeButtonSkip;
+	_accessButton->setFullWidth(inner);
+	_accessButton->moveToLeft(padding.left(), buttonTop, width);
+	const auto height = buttonTop + _accessButton->height();
+	_access->resize(width, height);
 	return height;
 }
 
@@ -347,8 +425,7 @@ void PanelWidget::setModel(std::shared_ptr<PanelModel> model) {
 		}
 	}, messages->lifetime());
 
-
-	updateControlsGeometry();
+	updateAccess();
 	_scroll->scrollToY(_scroll->scrollTopMax());
 }
 
@@ -390,9 +467,7 @@ void PanelWidget::fillNewSessionMenu(not_null<Ui::PopupMenu*> menu) {
 		SessionScope::Account,
 		SessionScope::All,
 	}) {
-		const auto needsChat = (scope == SessionScope::Temporary)
-			|| (scope == SessionScope::Chat);
-		if (needsChat && !hasChat) {
+		if (ScopeNeedsChat(scope) && !hasChat) {
 			continue;
 		}
 		const auto selected = _model && (_model->scope() == scope);
@@ -591,6 +666,10 @@ void PanelWidget::updateControlsGeometry() {
 	const auto authHeight = updateAuthGeometry(width);
 	bottom -= authHeight;
 	_auth->moveToLeft(0, bottom, width);
+
+	const auto accessHeight = updateAccessGeometry(width);
+	bottom -= accessHeight;
+	_access->moveToLeft(0, bottom, width);
 
 	const auto scrollTop = topHeight + st::lineWidth;
 	const auto scrollHeight = std::max(bottom - scrollTop, 0);

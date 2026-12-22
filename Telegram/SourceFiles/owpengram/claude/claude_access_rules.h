@@ -87,6 +87,25 @@ enum class SessionScope {
 		&& accountDefault > Level::Forbidden;
 }
 
+[[nodiscard]] constexpr bool NeedsReadGrant(
+		SessionScope scope,
+		Level accountDefault,
+		std::optional<Level> chatOverride,
+		bool accountHasReadableChat) {
+	switch (scope) {
+	case SessionScope::Chat:
+	case SessionScope::Temporary:
+		return !Allows(
+			Effective(accountDefault, chatOverride),
+			Capability::ReadMessages);
+	case SessionScope::Account:
+	case SessionScope::All:
+		return !Allows(accountDefault, Capability::ReadMessages)
+			&& !accountHasReadableChat;
+	}
+	return false;
+}
+
 [[nodiscard]] constexpr bool CanForward(Level source, Level target) {
 	return Allows(source, Capability::ReadMessages)
 		&& Allows(target, Capability::Act);

@@ -116,6 +116,11 @@ owpengramClaudePanelBubblePadding: margins(12px, 8px, 12px, 8px);
 owpengramClaudePanelBubbleRadius: 14px;
 owpengramClaudePanelBubbleLeftSkip: 40px;
 owpengramClaudePanelNoticeButtonSkip: 6px;
+owpengramClaudePanelAccessButton: RoundButton(defaultActiveButton) {
+	height: 34px;
+	textTop: 8px;
+	radius: 8px;
+}
 owpengramClaudePanelToolsToggle: LinkButton(defaultLinkButton) {
 	color: windowSubTextFg;
 	overColor: windowSubTextFg;

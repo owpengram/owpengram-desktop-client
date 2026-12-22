@@ -54,5 +54,22 @@ int main() {
 	// scope_all_allows
 	assert(ScopeAllows(SessionScope::All, "a", 1, "b", 7));
 
+	// needs_read_grant: a chat session looks at its own chat only
+	for (const auto scope : { SessionScope::Chat, SessionScope::Temporary }) {
+		assert(NeedsReadGrant(scope, Level::Forbidden, std::nullopt, false));
+		assert(NeedsReadGrant(scope, Level::Forbidden, std::nullopt, true));
+		assert(NeedsReadGrant(scope, Level::Visible, std::nullopt, false));
+		assert(NeedsReadGrant(scope, Level::Read, Level::Forbidden, true));
+		assert(!NeedsReadGrant(scope, Level::Read, std::nullopt, false));
+		assert(!NeedsReadGrant(scope, Level::Forbidden, Level::Read, true));
+	}
+	// a wider session is usable once any chat is readable
+	for (const auto scope : { SessionScope::Account, SessionScope::All }) {
+		assert(NeedsReadGrant(scope, Level::Forbidden, std::nullopt, false));
+		assert(NeedsReadGrant(scope, Level::Visible, std::nullopt, false));
+		assert(!NeedsReadGrant(scope, Level::Forbidden, std::nullopt, true));
+		assert(!NeedsReadGrant(scope, Level::Auto, std::nullopt, false));
+	}
+
 	return 0;
 }

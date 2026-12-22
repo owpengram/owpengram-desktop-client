@@ -91,6 +91,9 @@ private:
 	void setupAuth();
 	// Height of the sign-in banner above the input (0 when hidden).
 	int updateAuthGeometry(int width);
+	void setupAccess();
+	void updateAccess();
+	int updateAccessGeometry(int width);
 
 	const not_null<Ui::RpWidget*> _top;
 	const not_null<Ui::FlatLabel*> _title;
@@ -109,6 +112,13 @@ private:
 	const not_null<Ui::RpWidget*> _auth;
 	const not_null<Ui::FlatLabel*> _authText;
 	const not_null<Ui::LinkButton*> _authButton;
+	const not_null<Ui::RpWidget*> _access;
+	const not_null<Ui::FlatLabel*> _accessText;
+	const not_null<Ui::RoundButton*> _accessButton;
+
+	// SectionWidget::showChildren() ignores hide(), so these set the height.
+	bool _authShown = false;
+	bool _accessShown = false;
 
 	std::shared_ptr<PanelModel> _model;
 	QPointer<PanelMessages> _messages;

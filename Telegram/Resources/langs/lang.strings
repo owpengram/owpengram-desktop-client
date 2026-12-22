@@ -9439,6 +9439,10 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_owpengram_claude_panel_folder_copied" = "Folder path copied.";
 "lng_owpengram_claude_auth_signed_out" = "Claude Code is not signed in. Sign in with your Claude subscription to use the panel.";
 "lng_owpengram_claude_auth_sign_in" = "Sign in with Claude";
+"lng_owpengram_claude_access_chat" = "Claude can't read this chat yet.";
+"lng_owpengram_claude_access_allow_chat" = "Allow reading this chat";
+"lng_owpengram_claude_access_account" = "Claude can't read any chats in this account yet.";
+"lng_owpengram_claude_access_allow_account" = "Allow reading all chats";
 "lng_owpengram_claude_account" = "Claude ({email})";
 "lng_owpengram_claude_account_signed_out" = "Claude (not signed in)";
 "lng_owpengram_claude_account_add" = "Add Claude account";
