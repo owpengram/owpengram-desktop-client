@@ -41,6 +41,15 @@ include(cmake/lib_ffmpeg.cmake)
 include(cmake/lib_stripe.cmake)
 include(cmake/lib_tgcalls.cmake)
 include(cmake/owpengram_tgcalls_patch.cmake)
+if (WIN32)
+    # OwpenGram: the 1:1 screen share sound on Windows uses WebRTC headers,
+    # which only lib_webrtc gets (calls/calls_screen_audio.h).
+    target_sources(lib_webrtc
+    PRIVATE
+        ${src_loc}/calls/calls_screen_audio_win.cpp
+        ${src_loc}/calls/calls_screen_audio_win.h
+    )
+endif()
 include(cmake/lib_prisma.cmake)
 include(cmake/lib_fido2.cmake)
 include(cmake/lib_zxcvbn.cmake)
