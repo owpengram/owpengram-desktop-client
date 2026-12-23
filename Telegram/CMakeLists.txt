@@ -630,6 +630,8 @@ PRIVATE
     calls/calls_panel_background.h
     calls/calls_rate_call.cpp
     calls/calls_rate_call.h
+    calls/calls_screen_audio.cpp
+    calls/calls_screen_audio.h
     calls/calls_signal_bars.cpp
     calls/calls_signal_bars.h
     calls/calls_top_bar.cpp

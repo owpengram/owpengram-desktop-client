@@ -238,11 +238,100 @@ index 559b2a4..cc76084 100644
  }
  
  auto VideoCapturerTrackSource::sink()
+diff --git a/tgcalls/v2/InstanceV2Impl.cpp b/tgcalls/v2/InstanceV2Impl.cpp
+index 5948dea..cbc7165 100644
+--- a/tgcalls/v2/InstanceV2Impl.cpp
++++ b/tgcalls/v2/InstanceV2Impl.cpp
+@@ -11,6 +11,7 @@
+ #include "v2/ContentNegotiation.h"
+ #include "group/ScreencastSendParameters.h"
+ #include "group/GroupExternalAudio.h"
++#include "OwpengramExternalAudio.h"
+ 
+ #include "CodecSelectHelper.h"
+ #include "platform/PlatformInterface.h"
+@@ -1153,7 +1154,7 @@ public:
+         peerConnectionFactoryDependencies.adm = _audioDeviceModule;
+ 
+         webrtc::BuiltinAudioProcessingBuilder audioProcessingBuilder;
+-        audioProcessingBuilder.SetCapturePostProcessing(std::make_unique<AudioInjectionPostProcessor>(&_externalAudioSamples, &_externalAudioSamplesMutex));
++        audioProcessingBuilder.SetCapturePostProcessing(std::make_unique<OwpengramExternalAudioPostProcessor>(&_externalAudioSamples, &_externalAudioSamplesMutex, &_microphoneSilenced));
+         peerConnectionFactoryDependencies.audio_processing_builder = webrtc::CustomAudioProcessing(audioProcessingBuilder.Build(_webrtcEnvironment));
+ 
+         _availableVideoFormats = peerConnectionFactoryDependencies.video_encoder_factory->GetSupportedFormats();
+@@ -1408,7 +1409,7 @@ public:
+                             outgoingAudioContent.value(),
+                             _threads
+                         ));
+-                        _outgoingAudioChannel->setIsMuted(_isMicrophoneMuted);
++                        _outgoingAudioChannel->setIsMuted(!isOutgoingAudioOn());
+                     }
+                 }
+             }
+@@ -2065,20 +2066,33 @@ public:
+     void setMuteMicrophone(bool muteMicrophone) {
+         if (_isMicrophoneMuted != muteMicrophone) {
+             _isMicrophoneMuted = muteMicrophone;
+-
+-            if (_outgoingAudioChannel) {
+-                _outgoingAudioChannel->setIsMuted(muteMicrophone);
+-            }
+-            if (muteMicrophone) {
+-                addExternalAudioSamples({});
+-            }
++            applyOutgoingAudioState();
+ 
+             sendMediaState();
+         }
+     }
+ 
++    // OwpenGram: the screen share's sound is sent with the microphone muted too, alone then
++    // (OwpengramExternalAudio.h). The peer still sees the microphone as muted.
+     void addExternalAudioSamples(std::vector<uint8_t> &&samples) {
+-        addOneToOneExternalAudioSamples(_externalAudioSamples, _externalAudioSamplesMutex, samples, _isMicrophoneMuted);
++        const bool active = !samples.empty();
++        addOneToOneExternalAudioSamples(_externalAudioSamples, _externalAudioSamplesMutex, samples, false);
++        if (_isExternalAudioActive != active) {
++            _isExternalAudioActive = active;
++            RTC_LOG(LS_INFO) << "InstanceV2Impl: screen share sound " << (active ? "started" : "stopped");
++            applyOutgoingAudioState();
++        }
++    }
++
++    bool isOutgoingAudioOn() const {
++        return !_isMicrophoneMuted || _isExternalAudioActive;
++    }
++
++    void applyOutgoingAudioState() {
++        _microphoneSilenced = _isMicrophoneMuted;
++        if (_outgoingAudioChannel) {
++            _outgoingAudioChannel->setIsMuted(!isOutgoingAudioOn());
++        }
+     }
+ 
+     void setIncomingVideoOutput(std::weak_ptr<webrtc::VideoSinkInterface<webrtc::VideoFrame>> sink) {
+@@ -2284,6 +2298,8 @@ private:
+     std::optional<std::string> _outgoingAudioChannelId;
+     std::unique_ptr<OutgoingAudioChannel> _outgoingAudioChannel;
+     bool _isMicrophoneMuted = false;
++    bool _isExternalAudioActive = false;
++    std::atomic<bool> _microphoneSilenced = false;
+ 
+     std::vector<webrtc::SdpVideoFormat> _availableVideoFormats;
+ 
 diff --git a/tgcalls/v2/InstanceV2ReferenceImpl.cpp b/tgcalls/v2/InstanceV2ReferenceImpl.cpp
-index 8f2e664..c32050c 100644
+index 8f2e664..e14d215 100644
 --- a/tgcalls/v2/InstanceV2ReferenceImpl.cpp
 +++ b/tgcalls/v2/InstanceV2ReferenceImpl.cpp
-@@ -446,6 +446,11 @@ public:
+@@ -6,6 +6,7 @@
+ #include "v2/InstanceNetworking.h"
+ #include "v2/Signaling.h"
+ #include "group/GroupExternalAudio.h"
++#include "OwpengramExternalAudio.h"
+ #include "group/GroupOpusDred.h"
+ #include "group/ScreencastSendParameters.h"
+ 
+@@ -446,6 +447,11 @@ public:
              }
          }
  
@@ -254,7 +343,25 @@ index 8f2e664..c32050c 100644
          // Opus DRED in libopus's adaptive mode (group/GroupOpusDred.h): on unless the server sends false, and only
          // with usable weights.
          _dredRequested = getCustomParameterBoolDefaultTrue(_customParameters, "audio_dred");
-@@ -1898,6 +1903,15 @@ public:
+@@ -558,7 +564,7 @@ public:
+         peerConnectionFactoryDependencies.adm = _audioDeviceModule;
+         
+         webrtc::BuiltinAudioProcessingBuilder audioProcessingBuilder;
+-        audioProcessingBuilder.SetCapturePostProcessing(std::make_unique<AudioInjectionPostProcessor>(&_externalAudioSamples, &_externalAudioSamplesMutex));
++        audioProcessingBuilder.SetCapturePostProcessing(std::make_unique<OwpengramExternalAudioPostProcessor>(&_externalAudioSamples, &_externalAudioSamplesMutex, &_microphoneSilenced));
+         peerConnectionFactoryDependencies.audio_processing_builder = webrtc::CustomAudioProcessing(
+             audioProcessingBuilder.Build(*peerConnectionFactoryDependencies.env));
+         
+@@ -954,7 +960,7 @@ public:
+                 parameters.encodings[0].max_bitrate_bps = outgoingAudioMaxBitrateBps();
+                 _outgoingAudioTransceiver->sender()->SetParameters(parameters);
+ 
+-                _outgoingAudioTrack->set_enabled(true);
++                _outgoingAudioTrack->set_enabled(isOutgoingAudioOn());
+             }
+         }
+ 
+@@ -1898,6 +1904,15 @@ public:
                              const auto screencast = iosScreencastLayerParameters(1)[0];
                              parameters.encodings[0].max_framerate = screencast.maxFramerate;
                              parameters.encodings[0].scale_resolution_down_by = screencast.scaleResolutionDownBy;
@@ -270,7 +377,49 @@ index 8f2e664..c32050c 100644
                          }
                          parameters.encodings[0].max_bitrate_bps = videoSendMaxBitrateBps();
                          _outgoingVideoTransceiver->sender()->SetParameters(parameters);
-@@ -2385,6 +2399,9 @@ private:
+@@ -2170,20 +2185,33 @@ public:
+     void setMuteMicrophone(bool muteMicrophone) {
+         if (_isMicrophoneMuted != muteMicrophone) {
+             _isMicrophoneMuted = muteMicrophone;
+-
+-            if (_outgoingAudioTrack) {
+-                _outgoingAudioTrack->set_enabled(!_isMicrophoneMuted);
+-            }
+-            if (_isMicrophoneMuted) {
+-                addExternalAudioSamples({});
+-            }
++            applyOutgoingAudioState();
+ 
+             sendMediaState();
+         }
+     }
+ 
++    // OwpenGram: the screen share's sound is sent with the microphone muted too, alone then
++    // (OwpengramExternalAudio.h). The peer still sees the microphone as muted.
+     void addExternalAudioSamples(std::vector<uint8_t> &&samples) {
+-        addOneToOneExternalAudioSamples(_externalAudioSamples, _externalAudioSamplesMutex, samples, _isMicrophoneMuted);
++        const bool active = !samples.empty();
++        addOneToOneExternalAudioSamples(_externalAudioSamples, _externalAudioSamplesMutex, samples, false);
++        if (_isExternalAudioActive != active) {
++            _isExternalAudioActive = active;
++            RTC_LOG(LS_INFO) << "InstanceV2ReferenceImpl: screen share sound " << (active ? "started" : "stopped");
++            applyOutgoingAudioState();
++        }
++    }
++
++    bool isOutgoingAudioOn() const {
++        return !_isMicrophoneMuted || _isExternalAudioActive;
++    }
++
++    void applyOutgoingAudioState() {
++        _microphoneSilenced = _isMicrophoneMuted;
++        if (_outgoingAudioTrack) {
++            _outgoingAudioTrack->set_enabled(isOutgoingAudioOn());
++        }
+     }
+ 
+     void connectIncomingVideoSink(webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> transceiver) {
+@@ -2385,6 +2413,9 @@ private:
      std::shared_ptr<VideoStatsLineStore> _videoStatsLine;
      std::vector<RtcServer> _rtcServers;
      std::map<std::string, json11::Json> _customParameters;
@@ -280,3 +429,84 @@ index 8f2e664..c32050c 100644
  #if TGCALLS_ENABLE_AV1
      Av1CallSettings _av1Settings;
      bool _av1SendAllowedByPower = true;
+@@ -2449,6 +2480,8 @@ private:
+     webrtc::scoped_refptr<webrtc::AudioTrackInterface> _outgoingAudioTrack;
+     webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> _outgoingAudioTransceiver;
+     bool _isMicrophoneMuted = false;
++    bool _isExternalAudioActive = false;
++    std::atomic<bool> _microphoneSilenced = false;
+ 
+     webrtc::scoped_refptr<webrtc::VideoTrackInterface> _outgoingVideoTrack;
+     webrtc::scoped_refptr<webrtc::RtpTransceiverInterface> _outgoingVideoTransceiver;
+diff --git a/tgcalls/v2/OwpengramExternalAudio.h b/tgcalls/v2/OwpengramExternalAudio.h
+new file mode 100644
+index 0000000..197dae6
+--- /dev/null
++++ b/tgcalls/v2/OwpengramExternalAudio.h
+@@ -0,0 +1,66 @@
++#ifndef TGCALLS_OWPENGRAM_EXTERNAL_AUDIO_H
++#define TGCALLS_OWPENGRAM_EXTERNAL_AUDIO_H
++
++// OwpenGram: a one-to-one call's screen share sound (addExternalAudioSamples) keeps going while the microphone is
++// muted. The outgoing audio stays on while that sound comes in, and this capture post processor sends only the
++// shared sound then, in place of the microphone (mixed with it otherwise, as AudioInjectionPostProcessor does).
++
++#include <algorithm>
++#include <atomic>
++#include <string>
++#include <vector>
++
++#include "api/audio/audio_processing.h"
++#include "modules/audio_processing/audio_buffer.h"
++#include "rtc_base/synchronization/mutex.h"
++
++namespace tgcalls {
++
++class OwpengramExternalAudioPostProcessor : public webrtc::CustomProcessing {
++public:
++    OwpengramExternalAudioPostProcessor(std::vector<float> *externalAudioSamples, webrtc::Mutex *externalAudioSamplesMutex, std::atomic<bool> *microphoneSilenced) :
++    _externalAudioSamples(externalAudioSamples),
++    _externalAudioSamplesMutex(externalAudioSamplesMutex),
++    _microphoneSilenced(microphoneSilenced) {
++    }
++
++private:
++    void Initialize(int sample_rate_hz, int num_channels) override {
++    }
++
++    void Process(webrtc::AudioBuffer *buffer) override {
++        if (!buffer || buffer->num_channels() != 1) {
++            return;
++        }
++        const auto silenced = _microphoneSilenced->load();
++        float *bufferData = buffer->channels()[0];
++        const auto frames = int(buffer->num_frames());
++        webrtc::MutexLock lock(_externalAudioSamplesMutex);
++        const auto taken = std::min(frames, int(_externalAudioSamples->size()));
++        for (int i = 0; i < frames; i++) {
++            float sample = silenced ? 0.f : bufferData[i];
++            if (i < taken) {
++                sample += (*_externalAudioSamples)[i];
++            }
++            bufferData[i] = std::clamp(sample, -32768.f, 32768.f);
++        }
++        if (taken != 0) {
++            _externalAudioSamples->erase(_externalAudioSamples->begin(), _externalAudioSamples->begin() + taken);
++        }
++    }
++
++    std::string ToString() const override {
++        return "OwpengramExternalAudioPostProcessor";
++    }
++
++    void SetRuntimeSetting(webrtc::AudioProcessing::RuntimeSetting setting) override {
++    }
++
++    std::vector<float> *_externalAudioSamples = nullptr;
++    webrtc::Mutex *_externalAudioSamplesMutex = nullptr;
++    std::atomic<bool> *_microphoneSilenced = nullptr;
++};
++
++} // namespace tgcalls
++
++#endif

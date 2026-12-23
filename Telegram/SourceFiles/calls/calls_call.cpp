@@ -15,6 +15,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "calls/group/calls_group_common.h"
 #include "calls/calls_instance.h"
 #include "calls/calls_panel.h"
+#include "calls/calls_screen_audio.h"
 #include "core/application.h"
 #include "core/core_settings.h"
 #include "data/data_group_call.h"
@@ -578,11 +579,8 @@ void Call::setMuted(bool mute) {
 	if (_instance) {
 		_instance->setMuteMicrophone(mute);
 	}
-	if (mute) {
-		stopScreenAudio();
-	} else if (!_systemAudioCapture) {
-		startScreenAudio();
-	}
+	// The screen share's sound goes on with the microphone muted
+	// (owpengram_tgcalls.patch: the engine sends it alone then).
 }
 
 int Call::playbackVolume() const {
@@ -1621,14 +1619,12 @@ void Call::toggleScreenSharing(
 }
 
 void Call::startScreenAudio() {
-	if (!_screenWithAudio
-		|| muted()
-		|| !Webrtc::SystemAudioCaptureSupported()) {
+	if (!_screenWithAudio || !ScreenAudioCaptureSupported()) {
 		return;
 	}
 	const auto weak = base::make_weak(this);
 	const auto generation = _screenGeneration;
-	_systemAudioCapture = Webrtc::CreateSystemAudioCapture([=](
+	_systemAudioCapture = CreateScreenAudioCapture([=](
 			std::vector<uint8_t> &&samples) {
 		ConvertStereoToMono(samples);
 		if (samples.empty()) {
