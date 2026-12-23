@@ -1,0 +1,240 @@
+diff --git a/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp b/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp
+index ac98184..b27de06 100644
+--- a/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp
++++ b/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp
+@@ -26,6 +26,13 @@
+ #include "api/video/i420_buffer.h"
+ #include "third_party/libyuv/include/libyuv.h"
+ 
++#if defined WEBRTC_WIN && defined RTC_ENABLE_WIN_WGC
++#include <objbase.h>
++#include "modules/desktop_capture/fallback_desktop_capturer_wrapper.h"
++#include "modules/desktop_capture/win/wgc_capturer_win.h"
++#include "rtc_base/logging.h"
++#endif // WEBRTC_WIN && RTC_ENABLE_WIN_WGC
++
+ #ifdef WEBRTC_MAC
+ #import <QuartzCore/QuartzCore.h>
+ #endif // WEBRTC_MAC
+@@ -79,6 +86,39 @@ private:
+ };
+ #endif // WEBRTC_MAC
+ 
++#if defined WEBRTC_WIN && defined RTC_ENABLE_WIN_WGC
++// Windows.Graphics.Capture works where DXGI duplication does not (a hybrid
++// GPU laptop with the app on the discrete GPU falls back to slow GDI), so it
++// goes first, with the usual DXGI / GDI capturer behind it.
++std::unique_ptr<webrtc::DesktopCapturer> CreateWgcScreenCapturer(
++        const webrtc::DesktopCaptureOptions &options) {
++    // WinRT activation needs COM on this (the capturer) thread.
++    static thread_local const auto comReady = [] {
++        const auto result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
++        return SUCCEEDED(result) || (result == RPC_E_CHANGED_MODE);
++    }();
++    if (!comReady || !webrtc::IsWgcSupported(webrtc::CaptureType::kScreen)) {
++        return nullptr;
++    }
++    auto fallback = webrtc::DesktopCapturer::CreateScreenCapturer(options);
++    if (!fallback) {
++        return nullptr;
++    }
++    auto wgcOptions = options;
++    wgcOptions.set_allow_wgc_screen_capturer(true);
++    wgcOptions.set_wgc_require_border(false);
++    auto wgc = webrtc::WgcCapturerWin::CreateRawScreenCapturer(wgcOptions);
++    if (!wgc) {
++        return fallback;
++    }
++    RTC_LOG(LS_INFO) << "DesktopCaptureSourceHelper: screen capture with "
++        "WgcCapturerWin, falling back to the DXGI / GDI capturer";
++    return std::make_unique<webrtc::FallbackDesktopCapturerWrapper>(
++        std::move(wgc),
++        std::move(fallback));
++}
++#endif // WEBRTC_WIN && RTC_ENABLE_WIN_WGC
++
+ class SourceFrameCallbackImpl : public webrtc::DesktopCapturer::Callback {
+ public:
+     SourceFrameCallbackImpl(DesktopSize size, int fps);
+@@ -127,6 +167,7 @@ private:
+     bool _fatalError = false;
+     bool _currentlyOnPause = false;
+     double _delayMs = 0.;
++    std::chrono::steady_clock::time_point _nextCapture;
+ 
+ };
+ 
+@@ -168,6 +209,39 @@ void SourceFrameCallbackImpl::OnCaptureResult(
+         fittedSize.height
+     };
+ 
++    if (outputSize.equals(frameSize)) {
++        // Same size: convert straight from the captured frame, no copy.
++        const auto width = outputSize.width();
++        const auto height = outputSize.height();
++        if (!i420_buffer_
++            || i420_buffer_->width() != width
++            || i420_buffer_->height() != height) {
++            i420_buffer_ = webrtc::I420Buffer::Create(
++                width,
++                height,
++                width,
++                (width + 1) / 2,
++                (width + 1) / 2);
++        }
++        libyuv::ARGBToI420(
++            frame->data(), frame->stride(),
++            i420_buffer_->MutableDataY(), i420_buffer_->StrideY(),
++            i420_buffer_->MutableDataU(), i420_buffer_->StrideU(),
++            i420_buffer_->MutableDataV(), i420_buffer_->StrideV(),
++            width, height);
++        const auto converted = webrtc::VideoFrame(
++            i420_buffer_,
++            webrtc::kVideoRotation_0,
++            webrtc::Clock::GetRealTimeClock()->CurrentTime().us());
++        if (const auto sink = _sink.get()) {
++            sink->OnFrame(converted);
++        }
++        if (const auto sink = _secondarySink.get()) {
++            sink->OnFrame(converted);
++        }
++        return;
++    }
++
+     webrtc::BasicDesktopFrame outputFrame{ outputSize };
+ 
+ 	const auto outputRect = webrtc::DesktopRect::MakeSize(outputSize);
+@@ -281,7 +355,14 @@ DesktopSourceRenderer::DesktopSourceRenderer(
+     options.set_allow_pipewire(true);
+ #endif // WEBRTC_WIN || WEBRTC_MAC
+ 
+-    _capturer = webrtc::DesktopCapturer::CreateGenericCapturer(options);
++#if defined WEBRTC_WIN && defined RTC_ENABLE_WIN_WGC
++    if (!source.isWindow()) {
++        _capturer = CreateWgcScreenCapturer(options);
++    }
++#endif // WEBRTC_WIN && RTC_ENABLE_WIN_WGC
++    if (!_capturer) {
++        _capturer = webrtc::DesktopCapturer::CreateGenericCapturer(options);
++    }
+     if (!_capturer) {
+         if (source.isWindow()) {
+             _capturer = webrtc::DesktopCapturer::CreateWindowCapturer(options);
+@@ -333,9 +414,21 @@ void DesktopSourceRenderer::loop() {
+         return;
+     }
+ 
++    // Pace captures by a deadline: waiting the full period after a slow
++    // capture and conversion kept the real rate well below the asked one.
++    const auto period = std::chrono::microseconds(
++        int64_t(_delayMs * 1000.));
++    const auto started = std::chrono::steady_clock::now();
++    if (_nextCapture + period < started) {
++        _nextCapture = started;
++    }
++    _nextCapture += period;
+     _capturer->CaptureFrame();
++    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
++        _nextCapture - std::chrono::steady_clock::now()).count();
++    const auto delayMs = std::max(int(left), 1);
+     const auto guard = std::weak_ptr<bool>(_timerGuard);
+-    _scheduler.runDelayed(_delayMs, [=, this] {
++    _scheduler.runDelayed(delayMs, [=, this] {
+         if (guard.lock()) {
+             loop();
+         }
+diff --git a/tgcalls/platform/tdesktop/VideoCapturerInterfaceImpl.cpp b/tgcalls/platform/tdesktop/VideoCapturerInterfaceImpl.cpp
+index ea52300..724eb0f 100644
+--- a/tgcalls/platform/tdesktop/VideoCapturerInterfaceImpl.cpp
++++ b/tgcalls/platform/tdesktop/VideoCapturerInterfaceImpl.cpp
+@@ -53,7 +53,7 @@ VideoCapturerInterfaceImpl::VideoCapturerInterfaceImpl(
+ 	if (const auto source = DesktopCaptureSourceForKey(deviceId)) {
+ 		const auto data = DesktopCaptureSourceData{
+ 			/*.aspectSize = */{ 1280, 720 },
+-			/*.fps = */24.,
++			/*.fps = */30.,
+ 			/*.captureMouse = */true,
+ 		};
+ 		_desktopCapturer = std::make_unique<DesktopCaptureSourceHelper>(
+diff --git a/tgcalls/platform/tdesktop/VideoCapturerTrackSource.cpp b/tgcalls/platform/tdesktop/VideoCapturerTrackSource.cpp
+index 559b2a4..cc76084 100644
+--- a/tgcalls/platform/tdesktop/VideoCapturerTrackSource.cpp
++++ b/tgcalls/platform/tdesktop/VideoCapturerTrackSource.cpp
+@@ -1,12 +1,76 @@
+ #include "tgcalls/platform/tdesktop/VideoCapturerTrackSource.h"
+ 
+ #include "api/video_track_source_constraints.h"
++#include "api/video/video_adapter.h"
++#include "rtc_base/time_utils.h"
+ 
+ namespace tgcalls {
++namespace {
++
++// Applies what the sinks ask for (the encoder's CPU and bandwidth adaptation
++// lowers max_pixel_count) to the frames, as WebRTC's AdaptedVideoTrackSource
++// does. Without it a slow CPU kept encoding full size frames at a few fps.
++class AdaptingBroadcaster final : public webrtc::VideoBroadcaster {
++public:
++	void AddOrUpdateSink(
++			webrtc::VideoSinkInterface<webrtc::VideoFrame> *sink,
++			const webrtc::VideoSinkWants &wants) override {
++		webrtc::VideoBroadcaster::AddOrUpdateSink(sink, wants);
++		_adapter.OnSinkWants(webrtc::VideoBroadcaster::wants());
++	}
++	void RemoveSink(
++			webrtc::VideoSinkInterface<webrtc::VideoFrame> *sink) override {
++		webrtc::VideoBroadcaster::RemoveSink(sink);
++		_adapter.OnSinkWants(webrtc::VideoBroadcaster::wants());
++	}
++	void OnFrame(const webrtc::VideoFrame &frame) override {
++		if (frame.rotation() != webrtc::kVideoRotation_0) {
++			webrtc::VideoBroadcaster::OnFrame(frame);
++			return;
++		}
++		auto croppedWidth = 0;
++		auto croppedHeight = 0;
++		auto outWidth = 0;
++		auto outHeight = 0;
++		if (!_adapter.AdaptFrameResolution(
++				frame.width(),
++				frame.height(),
++				frame.timestamp_us() * webrtc::kNumNanosecsPerMicrosec,
++				&croppedWidth,
++				&croppedHeight,
++				&outWidth,
++				&outHeight)) {
++			return;
++		}
++		if (outWidth == frame.width() && outHeight == frame.height()) {
++			webrtc::VideoBroadcaster::OnFrame(frame);
++			return;
++		}
++		const auto buffer = frame.video_frame_buffer()->CropAndScale(
++			(frame.width() - croppedWidth) / 2,
++			(frame.height() - croppedHeight) / 2,
++			croppedWidth,
++			croppedHeight,
++			outWidth,
++			outHeight);
++		webrtc::VideoBroadcaster::OnFrame(webrtc::VideoFrame::Builder()
++			.set_video_frame_buffer(buffer)
++			.set_timestamp_us(frame.timestamp_us())
++			.set_rotation(frame.rotation())
++			.set_id(frame.id())
++			.build());
++	}
++
++private:
++	webrtc::VideoAdapter _adapter;
++
++};
++
++} // namespace
+ 
+ VideoCapturerTrackSource::VideoCapturerTrackSource()
+ : VideoTrackSource(/*remote=*/false)
+-, _broadcaster(std::make_shared<webrtc::VideoBroadcaster>()) {
++, _broadcaster(std::make_shared<AdaptingBroadcaster>()) {
+ }
+ 
+ auto VideoCapturerTrackSource::sink()
