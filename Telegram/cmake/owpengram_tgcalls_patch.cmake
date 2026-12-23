@@ -9,6 +9,7 @@ set(owpengram_tgcalls_files
     tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp
     tgcalls/platform/tdesktop/VideoCapturerInterfaceImpl.cpp
     tgcalls/platform/tdesktop/VideoCapturerTrackSource.cpp
+    tgcalls/v2/InstanceV2ReferenceImpl.cpp
 )
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${owpengram_tgcalls_patch}")
 file(REMOVE_RECURSE "${owpengram_tgcalls_gen}/work")
@@ -31,5 +32,9 @@ foreach (file ${owpengram_tgcalls_files})
             TARGET_DIRECTORY lib_tgcalls
             PROPERTIES HEADER_FILE_ONLY ON)
         target_sources(lib_tgcalls PRIVATE "${owpengram_tgcalls_gen}/${file}")
+        get_filename_component(owpengram_tgcalls_dir "${tgcalls_dir}/${file}" DIRECTORY)
+        set_source_files_properties("${owpengram_tgcalls_gen}/${file}"
+            TARGET_DIRECTORY lib_tgcalls
+            PROPERTIES INCLUDE_DIRECTORIES "${owpengram_tgcalls_dir}")
     endif()
 endforeach()

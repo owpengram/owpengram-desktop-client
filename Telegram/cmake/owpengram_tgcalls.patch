@@ -238,3 +238,19 @@ index 559b2a4..cc76084 100644
  }
  
  auto VideoCapturerTrackSource::sink()
+diff --git a/tgcalls/v2/InstanceV2ReferenceImpl.cpp b/tgcalls/v2/InstanceV2ReferenceImpl.cpp
+index 8f2e664..38ce136 100644
+--- a/tgcalls/v2/InstanceV2ReferenceImpl.cpp
++++ b/tgcalls/v2/InstanceV2ReferenceImpl.cpp
+@@ -1898,6 +1898,11 @@ public:
+                             const auto screencast = iosScreencastLayerParameters(1)[0];
+                             parameters.encodings[0].max_framerate = screencast.maxFramerate;
+                             parameters.encodings[0].scale_resolution_down_by = screencast.scaleResolutionDownBy;
++#ifdef WEBRTC_APP_TDESKTOP
++                            // A desktop screen fits in 1280x720, about the 1 Mpx of the iOS
++                            // screencast: software OpenH264 manages only a few fps at 1080p.
++                            parameters.encodings[0].scale_resolution_down_to = webrtc::Resolution{ 1280, 720 };
++#endif // WEBRTC_APP_TDESKTOP
+                         }
+                         parameters.encodings[0].max_bitrate_bps = videoSendMaxBitrateBps();
+                         _outgoingVideoTransceiver->sender()->SetParameters(parameters);
