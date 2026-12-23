@@ -239,18 +239,44 @@ index 559b2a4..cc76084 100644
  
  auto VideoCapturerTrackSource::sink()
 diff --git a/tgcalls/v2/InstanceV2ReferenceImpl.cpp b/tgcalls/v2/InstanceV2ReferenceImpl.cpp
-index 8f2e664..38ce136 100644
+index 8f2e664..c32050c 100644
 --- a/tgcalls/v2/InstanceV2ReferenceImpl.cpp
 +++ b/tgcalls/v2/InstanceV2ReferenceImpl.cpp
-@@ -1898,6 +1898,11 @@ public:
+@@ -446,6 +446,11 @@ public:
+             }
+         }
+ 
++#ifdef WEBRTC_APP_TDESKTOP
++        // The app's cap on a shared screen's height (0: the screen's own size).
++        _screencastMaxHeight = getCustomParameterInt(_customParameters, "owpengram_screencast_max_height");
++#endif // WEBRTC_APP_TDESKTOP
++
+         // Opus DRED in libopus's adaptive mode (group/GroupOpusDred.h): on unless the server sends false, and only
+         // with usable weights.
+         _dredRequested = getCustomParameterBoolDefaultTrue(_customParameters, "audio_dred");
+@@ -1898,6 +1903,15 @@ public:
                              const auto screencast = iosScreencastLayerParameters(1)[0];
                              parameters.encodings[0].max_framerate = screencast.maxFramerate;
                              parameters.encodings[0].scale_resolution_down_by = screencast.scaleResolutionDownBy;
 +#ifdef WEBRTC_APP_TDESKTOP
-+                            // A desktop screen fits in 1280x720, about the 1 Mpx of the iOS
-+                            // screencast: software OpenH264 manages only a few fps at 1080p.
-+                            parameters.encodings[0].scale_resolution_down_to = webrtc::Resolution{ 1280, 720 };
++                            // A desktop screen fits in the app's box (720 lines by default, about the
++                            // 1 Mpx of the iOS screencast): software OpenH264 manages a few fps at 1080p.
++                            if (_screencastMaxHeight > 0) {
++                                parameters.encodings[0].scale_resolution_down_to = webrtc::Resolution{
++                                    _screencastMaxHeight * 16 / 9,
++                                    _screencastMaxHeight };
++                            }
 +#endif // WEBRTC_APP_TDESKTOP
                          }
                          parameters.encodings[0].max_bitrate_bps = videoSendMaxBitrateBps();
                          _outgoingVideoTransceiver->sender()->SetParameters(parameters);
+@@ -2385,6 +2399,9 @@ private:
+     std::shared_ptr<VideoStatsLineStore> _videoStatsLine;
+     std::vector<RtcServer> _rtcServers;
+     std::map<std::string, json11::Json> _customParameters;
++#ifdef WEBRTC_APP_TDESKTOP
++    int _screencastMaxHeight = 0;
++#endif // WEBRTC_APP_TDESKTOP
+ #if TGCALLS_ENABLE_AV1
+     Av1CallSettings _av1Settings;
+     bool _av1SendAllowedByPower = true;

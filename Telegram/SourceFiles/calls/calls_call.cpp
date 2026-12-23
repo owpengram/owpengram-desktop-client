@@ -34,6 +34,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "webrtc/webrtc_video_track.h"
 #include "window/window_controller.h"
 
+#include <QtCore/QJsonDocument>
+#include <QtCore/QJsonObject>
+
 #include <tgcalls/Instance.h>
 #include <tgcalls/VideoCaptureInterface.h>
 #include <tgcalls/StaticThreads.h>
@@ -54,6 +57,16 @@ constexpr auto kMinLayer = 65;
 constexpr auto kHangupTimeoutMs = 5000;
 constexpr auto kSha256Size = 32;
 constexpr auto kAuthKeySize = 256;
+constexpr auto kScreencastMaxHeight = 720;
+
+// The server's custom parameters with the app's own ones added: the cap on
+// a shared screen's height (tgcalls' owpengram_screencast_max_height).
+[[nodiscard]] std::string CustomParametersWithAppKeys(
+		const QByteArray &server) {
+	auto object = QJsonDocument::fromJson(server).object();
+	object.insert(u"owpengram_screencast_max_height"_q, kScreencastMaxHeight);
+	return QJsonDocument(object).toJson(QJsonDocument::Compact).toStdString();
+}
 
 // WHY: the migration reason comes from the other side of the call, so a
 // call that this side has not accepted yet must not follow it into a
@@ -1160,9 +1173,10 @@ void Call::createAndStartController(const MTPDphoneCall &call) {
 
 	const auto &protocol = call.vprotocol().c_phoneCallProtocol();
 	const auto &serverConfig = _user->session().serverConfig();
-	const auto customParameters = call.vcustom_parameters()
-		? call.vcustom_parameters()->data().vdata().v.toStdString()
-		: std::string();
+	const auto customParameters = CustomParametersWithAppKeys(
+		call.vcustom_parameters()
+			? call.vcustom_parameters()->data().vdata().v
+			: QByteArray());
 
 	auto encryptionKeyValue = std::make_shared<std::array<
 		uint8_t,
