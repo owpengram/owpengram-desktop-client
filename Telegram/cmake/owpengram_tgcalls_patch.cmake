@@ -1,5 +1,5 @@
 # OwpenGram changes to the tgcalls submodule (screen sharing frame rate and
-# size, the screen share's sound with the microphone muted),
+# size, the screen share's sound with the microphone muted or missing),
 # kept as owpengram_tgcalls.patch so the submodule stays on its upstream
 # commit. The patched copies are compiled instead of the originals; a patch
 # that no longer applies after a tgcalls update fails the configure.
@@ -15,6 +15,7 @@ set(owpengram_tgcalls_files
 )
 # Files the patch adds, found beside the patched copies that include them.
 set(owpengram_tgcalls_new_files
+    tgcalls/v2/OwpengramCaptureFallbackAdm.h
     tgcalls/v2/OwpengramExternalAudio.h
 )
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${owpengram_tgcalls_patch}")
