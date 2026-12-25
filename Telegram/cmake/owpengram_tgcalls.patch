@@ -1,38 +1,69 @@
 diff --git a/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp b/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp
-index ac98184..b27de06 100644
+index ac98184..8edf240 100644
 --- a/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp
 +++ b/tgcalls/desktop_capturer/DesktopCaptureSourceHelper.cpp
-@@ -26,6 +26,13 @@
+@@ -26,6 +26,17 @@
  #include "api/video/i420_buffer.h"
  #include "third_party/libyuv/include/libyuv.h"
  
 +#if defined WEBRTC_WIN && defined RTC_ENABLE_WIN_WGC
 +#include <objbase.h>
++#include <winrt/Windows.Foundation.h>
++#include <winrt/Windows.Graphics.Capture.h>
 +#include "modules/desktop_capture/fallback_desktop_capturer_wrapper.h"
++#include "modules/desktop_capture/win/screen_capturer_win_directx.h"
 +#include "modules/desktop_capture/win/wgc_capturer_win.h"
 +#include "rtc_base/logging.h"
++#include "rtc_base/win/windows_version.h"
 +#endif // WEBRTC_WIN && RTC_ENABLE_WIN_WGC
 +
  #ifdef WEBRTC_MAC
  #import <QuartzCore/QuartzCore.h>
  #endif // WEBRTC_MAC
-@@ -79,6 +86,39 @@ private:
+@@ -79,6 +90,66 @@ private:
  };
  #endif // WEBRTC_MAC
  
 +#if defined WEBRTC_WIN && defined RTC_ENABLE_WIN_WGC
 +// Windows.Graphics.Capture works where DXGI duplication does not (a hybrid
 +// GPU laptop with the app on the discrete GPU falls back to slow GDI), so it
-+// goes first, with the usual DXGI / GDI capturer behind it.
++// goes first, with the usual DXGI / GDI capturer behind it. It captures
++// without the yellow border only from Windows 10 build 20348 (Windows 11):
++// before that DXGI duplication, which has no border, goes first where it
++// works, and WGC with its border only where it does not.
 +std::unique_ptr<webrtc::DesktopCapturer> CreateWgcScreenCapturer(
 +        const webrtc::DesktopCaptureOptions &options) {
 +    // WinRT activation needs COM on this (the capturer) thread.
-+    static thread_local const auto comReady = [] {
-+        const auto result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-+        return SUCCEEDED(result) || (result == RPC_E_CHANGED_MODE);
-+    }();
++    static thread_local const auto comResult = CoInitializeEx(
++        nullptr,
++        COINIT_MULTITHREADED);
++    const auto comReady = SUCCEEDED(comResult)
++        || (comResult == RPC_E_CHANGED_MODE);
 +    if (!comReady || !webrtc::IsWgcSupported(webrtc::CaptureType::kScreen)) {
 +        return nullptr;
++    }
++    const auto borderless = (webrtc::rtc_win::GetVersion()
++        >= webrtc::rtc_win::VERSION_SERVER_2022);
++    if (!borderless
++        && options.allow_directx_capturer()
++        && webrtc::ScreenCapturerWinDirectx::IsSupported()) {
++        RTC_LOG(LS_INFO) << "DesktopCaptureSourceHelper: screen capture with "
++            "DXGI, WGC would draw a border on this Windows version";
++        return nullptr;
++    } else if (borderless && SUCCEEDED(comResult)) {
++        // The session's IsBorderRequired(false) (wgc_require_border below)
++        // works only once borderless capture access was asked for; desktop
++        // apps get it unless "Screenshot borders" is turned off in Settings.
++        try {
++            using namespace winrt::Windows::Graphics::Capture;
++            const auto status = GraphicsCaptureAccess::RequestAccessAsync(
++                GraphicsCaptureAccessKind::Borderless).get();
++            RTC_LOG(LS_INFO) << "DesktopCaptureSourceHelper: borderless "
++                "capture access " << int(status);
++        } catch (...) {
++            RTC_LOG(LS_WARNING) << "DesktopCaptureSourceHelper: could not "
++                "ask for borderless capture access";
++        }
 +    }
 +    auto fallback = webrtc::DesktopCapturer::CreateScreenCapturer(options);
 +    if (!fallback) {
@@ -56,7 +87,7 @@ index ac98184..b27de06 100644
  class SourceFrameCallbackImpl : public webrtc::DesktopCapturer::Callback {
  public:
      SourceFrameCallbackImpl(DesktopSize size, int fps);
-@@ -127,6 +167,7 @@ private:
+@@ -127,6 +198,7 @@ private:
      bool _fatalError = false;
      bool _currentlyOnPause = false;
      double _delayMs = 0.;
@@ -64,7 +95,7 @@ index ac98184..b27de06 100644
  
  };
  
-@@ -168,6 +209,39 @@ void SourceFrameCallbackImpl::OnCaptureResult(
+@@ -168,6 +240,39 @@ void SourceFrameCallbackImpl::OnCaptureResult(
          fittedSize.height
      };
  
@@ -104,7 +135,7 @@ index ac98184..b27de06 100644
      webrtc::BasicDesktopFrame outputFrame{ outputSize };
  
  	const auto outputRect = webrtc::DesktopRect::MakeSize(outputSize);
-@@ -281,7 +355,14 @@ DesktopSourceRenderer::DesktopSourceRenderer(
+@@ -281,7 +386,14 @@ DesktopSourceRenderer::DesktopSourceRenderer(
      options.set_allow_pipewire(true);
  #endif // WEBRTC_WIN || WEBRTC_MAC
  
@@ -120,7 +151,7 @@ index ac98184..b27de06 100644
      if (!_capturer) {
          if (source.isWindow()) {
              _capturer = webrtc::DesktopCapturer::CreateWindowCapturer(options);
-@@ -333,9 +414,21 @@ void DesktopSourceRenderer::loop() {
+@@ -333,9 +445,21 @@ void DesktopSourceRenderer::loop() {
          return;
      }
  
