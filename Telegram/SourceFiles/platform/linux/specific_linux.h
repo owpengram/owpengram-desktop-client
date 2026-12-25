@@ -36,6 +36,10 @@ inline bool PreventsQuit(Core::QuitReason reason) {
 	return false;
 }
 
+inline bool UrlSchemeHandlerDead(const QString &protocol) {
+	return false;
+}
+
 void ActivateThisProcess();
 
 inline uint64 ActivationWindowId(not_null<QWidget*> window) {

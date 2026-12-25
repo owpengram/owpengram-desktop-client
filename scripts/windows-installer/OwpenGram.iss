@@ -14,7 +14,9 @@
 ; Setup registers the tg:// owpg:// ton:// tonsite:// handlers for the
 ; installed exe, with the same keys and values the app writes: the app does
 ; it only on the first start of a new version (Application::run), and
-; copied-over settings are not "new". Uninstall removes the ones still
+; copied-over settings are not "new". On other starts the app only takes
+; back a scheme whose handler exe is gone (repairDeadUrlSchemes), never one
+; that another live copy holds. Uninstall removes the ones still
 ; pointing at this copy and keeps the user's data unless they ask to
 ; delete it.
 ;

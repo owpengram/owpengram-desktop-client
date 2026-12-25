@@ -71,6 +71,14 @@ void NewVersionLaunched(int oldVersion);
 [[nodiscard]] QString ApplicationIconName();
 [[nodiscard]] bool PreventsQuit(Core::QuitReason reason);
 [[nodiscard]] QString ExecutablePathForShortcuts();
+
+// owpg: true when links of this URL scheme reach no program at all: no
+// handler is registered, or the registered one names an executable that is
+// gone (a portable copy that was deleted). Application::run re-registers such
+// a scheme for this copy; a live handler of another program is left alone.
+// Windows only, false elsewhere.
+[[nodiscard]] bool UrlSchemeHandlerDead(const QString &protocol);
+
 void LaunchMaps(const Data::LocationPoint &point, Fn<void()> fail);
 [[nodiscard]] QString LocalizedCurrencyName(
 	const QString &currency,

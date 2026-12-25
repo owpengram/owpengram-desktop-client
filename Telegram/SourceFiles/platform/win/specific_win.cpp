@@ -874,6 +874,102 @@ void LaunchMaps(const Data::LocationPoint &point, Fn<void()> fail) {
 	}
 }
 
+// owpg: read through HKEY_CLASSES_ROOT, the per-user and machine keys merged
+// the way the shell resolves them. A user's own choice in Settings (UserChoice)
+// wins over the scheme's own key, so that ProgId is the one checked then.
+bool UrlSchemeHandlerDead(const QString &protocol) {
+	const auto read = [](HKEY root, const QString &key, const wchar_t *name) {
+		auto result = QString();
+		auto hkey = HKEY();
+		const auto wkey = key.toStdWString();
+		if (RegOpenKeyEx(root, wkey.c_str(), 0, KEY_QUERY_VALUE, &hkey)
+			!= ERROR_SUCCESS) {
+			return result;
+		}
+		auto type = DWORD();
+		auto size = DWORD();
+		if (RegQueryValueEx(hkey, name, nullptr, &type, nullptr, &size)
+				== ERROR_SUCCESS
+			&& (type == REG_SZ || type == REG_EXPAND_SZ)
+			&& size > 0) {
+			auto buffer = std::vector<wchar_t>(size / sizeof(wchar_t) + 1, 0);
+			if (RegQueryValueEx(
+					hkey,
+					name,
+					nullptr,
+					&type,
+					reinterpret_cast<BYTE*>(buffer.data()),
+					&size) == ERROR_SUCCESS) {
+				result = QString::fromWCharArray(buffer.data());
+				if (type == REG_EXPAND_SZ) {
+					auto expanded = std::vector<wchar_t>(32768, 0);
+					const auto length = ExpandEnvironmentStrings(
+						buffer.data(),
+						expanded.data(),
+						DWORD(expanded.size()));
+					if (length > 0 && length <= expanded.size()) {
+						result = QString::fromWCharArray(expanded.data());
+					}
+				}
+			}
+		}
+		RegCloseKey(hkey);
+		return result.trimmed();
+	};
+	const auto keyExists = [](HKEY root, const QString &key) {
+		auto hkey = HKEY();
+		const auto wkey = key.toStdWString();
+		if (RegOpenKeyEx(root, wkey.c_str(), 0, KEY_QUERY_VALUE, &hkey)
+			!= ERROR_SUCCESS) {
+			return false;
+		}
+		RegCloseKey(hkey);
+		return true;
+	};
+	const auto choiceKey = u"Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\%1\\UserChoice"_q;
+	const auto choice = read(
+		HKEY_CURRENT_USER,
+		choiceKey.arg(protocol),
+		L"ProgId");
+	const auto progId = choice.isEmpty() ? protocol : choice;
+	const auto command = read(
+		HKEY_CLASSES_ROOT,
+		progId + u"\\shell\\open\\command"_q,
+		nullptr);
+	if (command.isEmpty()) {
+		// A chosen app without a plain command (a Store app) is not ours to
+		// judge; a chosen ProgId that is gone, or no handler, is dead.
+		return choice.isEmpty() || !keyExists(HKEY_CLASSES_ROOT, choice);
+	}
+	const auto absolute = [](const QString &path) {
+		return (path.size() > 2 && path[1] == ':')
+			|| path.startsWith(u"\\\\"_q);
+	};
+	const auto exists = [](const QString &path) {
+		const auto attributes = GetFileAttributes(
+			QDir::toNativeSeparators(path).toStdWString().c_str());
+		return (attributes != INVALID_FILE_ATTRIBUTES)
+			&& !(attributes & FILE_ATTRIBUTE_DIRECTORY);
+	};
+	if (command.startsWith('"')) {
+		const auto end = command.indexOf('"', 1);
+		const auto path = command.mid(1, (end > 0) ? (end - 1) : -1);
+		return absolute(path) && !exists(path);
+	}
+	// Unquoted: the path may hold spaces, so any prefix ending before a
+	// space that is a file keeps the handler alive. Program names without a
+	// path (rundll32.exe ...) are never taken for dead.
+	if (!absolute(command)) {
+		return false;
+	}
+	for (auto i = command.indexOf(' '); i > 0; i = command.indexOf(' ', i + 1)) {
+		if (exists(command.left(i))) {
+			return false;
+		}
+	}
+	return !exists(command);
+}
+
 } // namespace Platform
 
 void psSendToMenu(bool send, bool silent) {

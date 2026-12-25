@@ -390,6 +390,7 @@ private:
 	friend Application &App();
 
 	void autoRegisterUrlScheme();
+	void repairDeadUrlSchemes();
 	void clearEmojiSourceImages();
 	[[nodiscard]] auto prepareEmojiSourceImages()
 		-> std::shared_ptr<Ui::Emoji::UniversalImages>;

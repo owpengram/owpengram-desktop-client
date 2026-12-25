@@ -344,6 +344,8 @@ void Application::run() {
 	if (const auto old = Local::oldSettingsVersion(); old < AppVersion) {
 		autoRegisterUrlScheme();
 		Platform::NewVersionLaunched(old);
+	} else {
+		repairDeadUrlSchemes();
 	}
 
 	if (cAutoStart() && !Platform::AutostartSupported()) {
@@ -2571,56 +2573,66 @@ void Application::startShortcuts() {
 	}, _lifetime);
 }
 
-void Application::RegisterUrlScheme() {
+namespace {
+
+std::vector<base::Platform::UrlSchemeDescriptor> UrlSchemeDescriptors() {
 	const auto arguments = Launcher::Instance().customWorkingDir()
 		? u"-workdir \"%1\""_q.arg(cWorkingDir())
 		: QString();
+	const auto descriptor = [&](QString protocol, QString protocolName) {
+		return base::Platform::UrlSchemeDescriptor{
+			.executable = Platform::ExecutablePathForShortcuts(),
+			.arguments = arguments,
+			.protocol = std::move(protocol),
+			.protocolName = std::move(protocolName),
+			.shortAppName = u"tdesktop"_q,
+			.longAppName = QCoreApplication::applicationName(),
+			.displayAppName = AppName.utf16(),
+			.displayAppDescription = AppName.utf16(),
+		};
+	};
+	return {
+		descriptor(u"tg"_q, Branding::ShortAppName.utf16() + u" Link"_q),
+		descriptor(u"tonsite"_q, u"TonSite Link"_q),
 
-	base::Platform::RegisterUrlScheme(base::Platform::UrlSchemeDescriptor{
-		.executable = Platform::ExecutablePathForShortcuts(),
-		.arguments = arguments,
-		.protocol = u"tg"_q,
-		.protocolName = Branding::ShortAppName.utf16() + u" Link"_q,
-		.shortAppName = u"tdesktop"_q,
-		.longAppName = QCoreApplication::applicationName(),
-		.displayAppName = AppName.utf16(),
-		.displayAppDescription = AppName.utf16(),
-	});
+		// OwpenGram self-hosted link scheme, registered in the OS alongside
+		// tg:// so owpg://<host>/<rest> links open the app from anywhere (any
+		// prefix host, no per-host config). Dispatched by openLocalUrl ->
+		// openOwpengramUrl.
+		descriptor(u"owpg"_q, u"OwpenGram Link"_q),
 
-	base::Platform::RegisterUrlScheme(base::Platform::UrlSchemeDescriptor{
-		.executable = Platform::ExecutablePathForShortcuts(),
-		.arguments = arguments,
-		.protocol = u"tonsite"_q,
-		.protocolName = u"TonSite Link"_q,
-		.shortAppName = u"tdesktop"_q,
-		.longAppName = QCoreApplication::applicationName(),
-		.displayAppName = AppName.utf16(),
-		.displayAppDescription = AppName.utf16(),
-	});
+		descriptor(u"ton"_q, u"Ton Link"_q),
+	};
+}
 
-	// OwpenGram self-hosted link scheme, registered in the OS alongside tg:// so
-	// owpg://<host>/<rest> links open the app from anywhere (any prefix host, no
-	// per-host config). Dispatched by openLocalUrl -> openOwpengramUrl.
-	base::Platform::RegisterUrlScheme(base::Platform::UrlSchemeDescriptor{
-		.executable = Platform::ExecutablePathForShortcuts(),
-		.arguments = arguments,
-		.protocol = u"owpg"_q,
-		.protocolName = u"OwpenGram Link"_q,
-		.shortAppName = u"tdesktop"_q,
-		.longAppName = QCoreApplication::applicationName(),
-		.displayAppName = AppName.utf16(),
-		.displayAppDescription = AppName.utf16(),
-	});
+} // namespace
 
-	base::Platform::RegisterUrlScheme(base::Platform::UrlSchemeDescriptor{
-		.executable = Platform::ExecutablePathForShortcuts(),
-		.arguments = arguments,
-		.protocol = u"ton"_q,
-		.protocolName = u"Ton Link"_q,
-		.shortAppName = u"tdesktop"_q,
-		.longAppName = QCoreApplication::applicationName(),
-		.displayAppName = AppName.utf16(),
-		.displayAppDescription = AppName.utf16(),
+void Application::RegisterUrlScheme() {
+	for (const auto &descriptor : UrlSchemeDescriptors()) {
+		base::Platform::RegisterUrlScheme(descriptor);
+	}
+}
+
+// owpg: upstream registers the schemes only on the first start of a new
+// AppVersion. OwpenGram releases often keep the AppVersion (O11 and O11.1
+// are both 7.5.2), so a portable copy started once and then deleted kept
+// tg:// and owpg:// pointing at a missing exe, and the browser's "Open
+// OwpenGram Link" did nothing. On every other start, a scheme whose handler
+// is gone is taken back for this copy. A live handler (another OwpenGram,
+// Telegram Desktop) is left alone. Windows only: see UrlSchemeHandlerDead.
+void Application::repairDeadUrlSchemes() {
+	if (OptionSkipUrlSchemeRegister.value()
+		|| !Test::AllowAutomaticUrlRegistration()) {
+		return;
+	}
+	InvokeQueued(this, [] {
+		for (const auto &descriptor : UrlSchemeDescriptors()) {
+			if (Platform::UrlSchemeHandlerDead(descriptor.protocol)) {
+				LOG(("App Info: %1:// had no working handler, "
+					"registering this copy.").arg(descriptor.protocol));
+				base::Platform::RegisterUrlScheme(descriptor);
+			}
+		}
 	});
 }
 

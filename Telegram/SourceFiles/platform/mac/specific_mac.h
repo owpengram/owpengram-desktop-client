@@ -53,6 +53,10 @@ inline QString ExecutablePathForShortcuts() {
 	return cExeDir() + cExeName();
 }
 
+inline bool UrlSchemeHandlerDead(const QString &protocol) {
+	return false;
+}
+
 namespace ThirdParty {
 
 inline void start() {
