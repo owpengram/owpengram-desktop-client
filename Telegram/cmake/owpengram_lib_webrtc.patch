@@ -1,0 +1,19 @@
+diff --git a/webrtc/platform/win/webrtc_loopback_adm_win.cpp b/webrtc/platform/win/webrtc_loopback_adm_win.cpp
+--- a/webrtc/platform/win/webrtc_loopback_adm_win.cpp
++++ b/webrtc/platform/win/webrtc_loopback_adm_win.cpp
+@@ -313,12 +313,14 @@ AudioDeviceLoopbackWin::AudioDeviceLoopbackWin(
+ : _audioDeviceBuffer(webrtc::CreateEnvironment(taskQueueFactory))
+ , _audioSamplesReadyEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr))
+ , _captureThreadShutdownEvent(CreateEvent(nullptr, FALSE, FALSE, nullptr))
++// OwpenGram: process loopback that leaves out this app's own sound (the call)
++// works from Windows 10 2004 (build 19041), not only from 20348.
+ , _processLoopback(QOperatingSystemVersion::current()
+ 	>= QOperatingSystemVersion(
+ 		QOperatingSystemVersion::Windows,
+ 		10,
+ 		0,
+-		20348)) {
++		19041)) {
+ 	if (!_processLoopback) {
+ 		_audioProcessing = CreateAudioProcessing();
+ 	}

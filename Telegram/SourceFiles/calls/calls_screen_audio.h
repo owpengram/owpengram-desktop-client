@@ -17,8 +17,9 @@ namespace Calls {
 // Audio"): 48 kHz stereo s16 blocks. lib_webrtc's SystemAudioCapture has
 // only Linux and macOS versions, so on Windows this takes it from lib_webrtc's
 // WASAPI loopback device module, the one group call screen shares use (other
-// processes only from Windows build 20348, before that the whole output with
-// this app's own playback cancelled by echo cancellation).
+// processes only from Windows 10 2004, build 19041, with
+// owpengram_lib_webrtc.patch; before that the whole output with this app's
+// own playback cancelled by echo cancellation).
 [[nodiscard]] bool ScreenAudioCaptureSupported();
 [[nodiscard]] std::unique_ptr<Webrtc::SystemAudioCapture> CreateScreenAudioCapture(
 	Webrtc::SystemAudioSamplesCallback callback);

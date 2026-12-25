@@ -49,6 +49,7 @@ if (WIN32)
         ${src_loc}/calls/calls_screen_audio_win.cpp
         ${src_loc}/calls/calls_screen_audio_win.h
     )
+    include(cmake/owpengram_lib_webrtc_patch.cmake)
 endif()
 include(cmake/lib_prisma.cmake)
 include(cmake/lib_fido2.cmake)
