@@ -133,6 +133,8 @@ public:
 		int port);
 	[[nodiscard]] auto readOwpengramServerFallback() const
 		-> std::optional<OwpengramServerSelection>;
+	[[nodiscard]] auto readOwpengramServerUncached() const
+		-> std::optional<OwpengramServerSelection>;
 
 	void registerDraftSource(
 		not_null<History*> history,
@@ -380,6 +382,8 @@ private:
 	const QString _databasePath;
 
 	MTP::AuthKeyPtr _localKey;
+	mutable std::optional<std::optional<OwpengramServerSelection>>
+		_owpengramServer; // OwpenGram: read on every account switch.
 
 	base::flat_map<PeerId, FileKey> _draftsMap;
 	base::flat_map<PeerId, FileKey> _draftCursorsMap;

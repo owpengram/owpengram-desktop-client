@@ -867,6 +867,7 @@ void Account::reset() {
 	_cacheBigFileTotalSizeLimit = Database::Settings().totalSizeLimit;
 	_cacheBigFileTotalTimeLimit = Database::Settings().totalTimeLimit;
 	_mediaLastPlaybackPosition.clear();
+	_owpengramServer = std::nullopt;
 
 	const auto wvbots = _webviewStorageIdBots.path;
 	const auto wvother = _webviewStorageIdOther.path;
@@ -1282,6 +1283,7 @@ void Account::writeOwpengramServer(
 		const QString &id,
 		const QString &host,
 		int port) {
+	_owpengramServer = std::nullopt;
 	writeOwpengramServerFallback(id, host, port);
 	if (!_localKey) {
 		return;
@@ -1303,6 +1305,7 @@ void Account::writeOwpengramServerFallback(
 		const QString &id,
 		const QString &host,
 		int port) {
+	_owpengramServer = std::nullopt;
 	const auto path = owpengramServerFallbackPath();
 	QDir().mkpath(QFileInfo(path).absolutePath());
 	QFile file(path);
@@ -1341,6 +1344,18 @@ Account::readOwpengramServerFallback() const {
 }
 
 std::optional<OwpengramServerSelection> Account::readOwpengramServer() const {
+	if (_localKey && _owpengramServer) {
+		return *_owpengramServer;
+	}
+	auto result = readOwpengramServerUncached();
+	if (_localKey) {
+		_owpengramServer = result;
+	}
+	return result;
+}
+
+auto Account::readOwpengramServerUncached() const
+-> std::optional<OwpengramServerSelection> {
 	if (_localKey) {
 		FileReadDescriptor file;
 		if (ReadEncryptedFile(file, "owpengram_server", _basePath, _localKey)) {
