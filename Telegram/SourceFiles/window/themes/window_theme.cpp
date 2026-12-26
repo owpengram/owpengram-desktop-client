@@ -8,6 +8,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "window/themes/window_theme.h"
 
 #include "apiwrap.h"
+#include "base/call_delayed.h"
 #include "base/crc32hash.h"
 #include "base/never_freed_pointer.h"
 #include "base/parse_helper.h"
@@ -72,12 +73,23 @@ inline bool AreTestingTheme() {
 	return !GlobalApplying.paletteForRevert.isEmpty();
 }
 
+constexpr auto kOwpengramServerDefaultDelay = crl::time(30); // OwpenGram.
+
+// OwpenGram: the server default pattern read off the main thread.
+struct OwpengramPreparedDefault {
+	QString path;
+	QImage image;
+};
+OwpengramPreparedDefault OwpengramDefaultImage;
+int OwpengramServerDefaultGeneration = 0;
+
 [[nodiscard]] QImage ReadDefaultImage() {
-	return Ui::ReadBackgroundImage(
-		Data::DefaultWallPaperPatternPath(), // OwpenGram: the active server's.
-		QByteArray(),
-		true
-	).image;
+	const auto path = Data::DefaultWallPaperPatternPath(); // OwpenGram.
+	if (OwpengramDefaultImage.path == path
+		&& !OwpengramDefaultImage.image.isNull()) {
+		return OwpengramDefaultImage.image;
+	}
+	return Ui::ReadBackgroundImage(path, QByteArray(), true).image;
 }
 
 [[nodiscard]] bool GoodImageFormatAndSize(const QImage &image) {
@@ -756,7 +768,33 @@ void ChatBackground::owpengramCheckServerDefault() {
 		return;
 	}
 	Data::SetOwpengramGridDefault(grid);
-	if (!started() || _editingTheme.has_value() || AreTestingTheme()) {
+	if (!started()) {
+		return;
+	}
+	// The redraw waits until the switched account is on screen.
+	const auto generation = ++OwpengramServerDefaultGeneration;
+	const auto path = Data::DefaultWallPaperPatternPath();
+	crl::async([=] {
+		auto image = Ui::ReadBackgroundImage(path, QByteArray(), true).image;
+		crl::on_main([=, image = std::move(image)]() mutable {
+			if (generation != OwpengramServerDefaultGeneration) {
+				return;
+			}
+			OwpengramDefaultImage = { path, std::move(image) };
+			base::call_delayed(kOwpengramServerDefaultDelay, [=] {
+				if (generation != OwpengramServerDefaultGeneration) {
+					return;
+				} else if (!GlobalBackground.isNull()) {
+					GlobalBackground->owpengramApplyServerDefault();
+				}
+				OwpengramDefaultImage = {};
+			});
+		});
+	});
+}
+
+void ChatBackground::owpengramApplyServerDefault() {
+	if (_editingTheme.has_value() || AreTestingTheme()) {
 		return;
 	}
 	if (Data::IsDefaultWallPaper(_paper)) {

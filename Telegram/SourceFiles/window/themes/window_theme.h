@@ -250,6 +250,7 @@ private:
 	[[nodiscard]] bool isNonDefaultBackground();
 	void checkUploadWallPaper();
 	void owpengramCheckServerDefault(); // OwpenGram.
+	void owpengramApplyServerDefault(); // OwpenGram.
 	[[nodiscard]] QImage postprocessBackgroundImage(QImage image);
 	void refreshThemeWatcher();
 
