@@ -163,6 +163,15 @@ base::options::toggle OptionSkipUrlSchemeRegister({
 	.description = "Don't re-register tg:// URL scheme on autoupdate.",
 });
 
+// See Application::openLocalUrl for why the "/" before the query is optional.
+[[nodiscard]] bool IsOwpgAddServerUrl(const QString &url) {
+	static const auto kOwpgAddServerRe = QRegularExpression(
+		u"^owpg://addserver/?(\\?.*)?$"_q,
+		QRegularExpression::CaseInsensitiveOption
+			| QRegularExpression::DotMatchesEverythingOption);
+	return kOwpgAddServerRe.match(url).hasMatch();
+}
+
 } // namespace
 
 Application *Application::Instance = nullptr;
@@ -482,6 +491,10 @@ void Application::run() {
 
 	if (!_lastActivePrimaryWindow->locked() && cStartToSettings()) {
 		_lastActivePrimaryWindow->showSettings();
+	}
+	if (!_lastActivePrimaryWindow->locked()
+		&& !_lastActivePrimaryWindow->sessionController()) {
+		checkIntroStartUrls();
 	}
 
 	_lastActivePrimaryWindow->updateIsActiveFocus();
@@ -1373,6 +1386,26 @@ void Application::checkStartUrls() {
 	}
 }
 
+void Application::checkIntroStartUrls() {
+	if (_setupEmailLock.current() || passcodeLocked()) {
+		return;
+	}
+	auto addServer = QStringList();
+	cRefStartUrls() = ranges::views::all(
+		cRefStartUrls()
+	) | ranges::views::filter([&](const QUrl &url) {
+		const auto local = TryConvertUrlToLocal(url.toString()).trimmed();
+		if (IsOwpgAddServerUrl(local)) {
+			addServer.push_back(local);
+			return false;
+		}
+		return true;
+	}) | ranges::to<QList<QUrl>>;
+	for (const auto &url : addServer) {
+		openLocalUrl(url, {});
+	}
+}
+
 QPointer<QWidget> Application::checkStartUrlsActivating() {
 	if (_startUrlActivated) {
 		checkStartUrls();
@@ -1444,11 +1477,7 @@ bool Application::openLocalUrl(const QString &url, QVariant context) {
 	// misrepresent anything -- the RSA key that answers for that host+port
 	// at connect time is the only thing that ever gets trusted.
 	// See kOwpgCommandRe above for why the "/" before the query is optional.
-	static const auto kOwpgAddServerRe = QRegularExpression(
-		u"^owpg://addserver/?(\\?.*)?$"_q,
-		QRegularExpression::CaseInsensitiveOption
-			| QRegularExpression::DotMatchesEverythingOption);
-	if (kOwpgAddServerRe.match(urlTrimmed).hasMatch() && !passcodeLocked()) {
+	if (IsOwpgAddServerUrl(urlTrimmed) && !passcodeLocked()) {
 		if (!_lastActivePrimaryWindow) {
 			return true;
 		}
