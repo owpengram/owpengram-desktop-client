@@ -17,3 +17,29 @@ diff --git a/webrtc/platform/win/webrtc_loopback_adm_win.cpp b/webrtc/platform/w
  	if (!_processLoopback) {
  		_audioProcessing = CreateAudioProcessing();
  	}
+@@ -742,6 +744,11 @@ void AudioDeviceLoopbackWin::openProcessLoopbackClient() {
+ 	if (FAILED(hr)) {
+ 		return captureFailed("Failed to get IAudioClient buffer size.");
+ 	}
++	// OwpenGram: a process loopback client on Windows 10 reports a zero
++	// buffer size, size the buffer for the requested one second then.
++	if (_bufferSizeFrames < kWantedFrequency) {
++		_bufferSizeFrames = kWantedFrequency;
++	}
+ 
+ 	hr = _audioClient->SetEventHandle(_audioSamplesReadyEvent);
+ 	if (FAILED(hr)) {
+@@ -967,6 +974,13 @@ void AudioDeviceLoopbackWin::processData() {
+ 		return result;
+ 	}();
+ 
++	// OwpenGram: never write past the end of the buffer, whatever size
++	// the device reported.
++	const auto deviceBytes = int(framesAvailable * _deviceFrameSize)
++		+ (_swrContext ? 0 : int(_bufferOffset));
++	if (_deviceBuffer.size() < deviceBytes) {
++		_deviceBuffer.resize(deviceBytes);
++	}
+ 	const auto deviceData = _swrContext
+ 		? _deviceBuffer.data()
+ 		: (_deviceBuffer.data() + _bufferOffset);
