@@ -157,6 +157,22 @@ build_project() {
 # belongs to the native packaged-mode build) so the two never clobber each other.
 
 DOCKER_IMAGE_TAG="tdesktop:centos_env"
+# The image and the binary are x86_64. On an Apple Silicon Mac Docker runs them
+# through Rosetta (colima start --vm-type vz --vz-rosetta).
+DOCKER_PLATFORM="linux/amd64"
+
+# RAM and CPU count of the machine the containers run on: this one on Linux,
+# the Docker VM on macOS (which has no /proc/meminfo or nproc of its own).
+docker_host_ram_gb() {
+    if [ "$(uname -s)" = "Darwin" ]; then
+        echo $(( $(docker info --format '{{.MemTotal}}') / 1024 / 1024 / 1024 ))
+    else
+        echo $(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 / 1024 ))
+    fi
+}
+docker_host_cpus() {
+    if [ "$(uname -s)" = "Darwin" ]; then docker info --format '{{.NCPU}}'; else nproc; fi
+}
 
 ensure_docker_image() {
     if ! python3 -c "import jinja2" >/dev/null 2>&1; then
@@ -199,10 +215,10 @@ EOF
     # this off actual RAM instead of core count: ~6 GB/job covers the worst
     # PCH/template-heavy files we've hit so far, with headroom for the OS.
     local total_ram_gb build_jobs
-    total_ram_gb=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 / 1024 ))
+    total_ram_gb="$(docker_host_ram_gb)"
     build_jobs=$(( total_ram_gb / 6 ))
     if [ "$build_jobs" -lt 1 ]; then build_jobs=1; fi
-    if [ "$build_jobs" -gt "$(nproc)" ]; then build_jobs="$(nproc)"; fi
+    if [ "$build_jobs" -gt "$(docker_host_cpus)" ]; then build_jobs="$(docker_host_cpus)"; fi
     # OWPENGRAM_BUILD_JOBS overrides the RAM/6 guess (e.g. 4 on a 14 GB box
     # with swap, where 2 leaves most of the CPU idle).
     if [ -n "${OWPENGRAM_BUILD_JOBS:-}" ]; then build_jobs="$OWPENGRAM_BUILD_JOBS"; fi
@@ -224,9 +240,11 @@ EOF
     # An existing image is reused only if it was built from this exact
     # Dockerfile and build context: an upstream merge that bumps Qt or adds
     # libraries (7.5.2: tinyasr, tmarkdown, ...) must rebuild it, and the
-    # buildx cache keeps the unchanged stages quick.
+    # buildx cache keeps the unchanged stages quick. JOBS is fixed for the hash:
+    # it only sets how fast the image builds, so an image copied from a machine
+    # with other RAM still counts as up to date.
     local image_hash current_hash
-    image_hash=$( { cat /tmp/owpengram-centos_env.Dockerfile; (cd "$dockerfile_dir" && find . -type f -print0 | sort -z | xargs -0 sha256sum); } | sha256sum | cut -d' ' -f1)
+    image_hash=$( { (cd "$dockerfile_dir" && JOBS=1 LTO= DEBUG= python3 gen_dockerfile.py); (cd "$dockerfile_dir" && find . -type f ! -path '*/__pycache__/*' ! -name .DS_Store -print0 | LC_ALL=C sort -z | xargs -0 sha256sum); } | sha256sum | cut -d' ' -f1)
     current_hash=$(docker image inspect -f '{{ index .Config.Labels "owpengram.image-hash" }}' "$DOCKER_IMAGE_TAG" 2>/dev/null || true)
     if [ "$current_hash" = "$image_hash" ]; then
         ok "Docker image $DOCKER_IMAGE_TAG is up to date."
@@ -239,7 +257,7 @@ EOF
         step "Building Docker image $DOCKER_IMAGE_TAG (Rocky Linux 8 - portable baseline, one-time, long)"
     fi
 
-    docker buildx build --builder "$builder_name" --load \
+    docker buildx build --builder "$builder_name" --load --platform "$DOCKER_PLATFORM" \
         --label "owpengram.image-hash=$image_hash" \
         -t "$DOCKER_IMAGE_TAG" -f /tmp/owpengram-centos_env.Dockerfile "$dockerfile_dir" || {
         rm -f /tmp/owpengram-centos_env.Dockerfile
@@ -273,10 +291,10 @@ build_via_docker() {
     # cushion, and the kernel's OOM killer can take out dockerd itself
     # instead of just the compiler. Same RAM/6 heuristic as the image build.
     local total_ram_gb build_jobs
-    total_ram_gb=$(( $(awk '/MemTotal/{print $2}' /proc/meminfo) / 1024 / 1024 ))
+    total_ram_gb="$(docker_host_ram_gb)"
     build_jobs=$(( total_ram_gb / 6 ))
     if [ "$build_jobs" -lt 1 ]; then build_jobs=1; fi
-    if [ "$build_jobs" -gt "$(nproc)" ]; then build_jobs="$(nproc)"; fi
+    if [ "$build_jobs" -gt "$(docker_host_cpus)" ]; then build_jobs="$(docker_host_cpus)"; fi
     # OWPENGRAM_BUILD_JOBS overrides the RAM/6 guess (e.g. 4 on a 14 GB box
     # with swap, where 2 leaves most of the CPU idle).
     if [ -n "${OWPENGRAM_BUILD_JOBS:-}" ]; then build_jobs="$OWPENGRAM_BUILD_JOBS"; fi
@@ -296,11 +314,12 @@ build_via_docker() {
     # relying on _INIT, since a -D on the command line skips that entirely.
     local base_ldflags="-static-libstdc++ -static-libgcc -static-libasan -pthread -Wl,--push-state,--no-as-needed,-ldl,--pop-state -Wl,--as-needed -Wl,-z,muldefs"
     local linker_flags="$base_ldflags -fuse-ld=lld -Wl,--allow-multiple-definition"
-    docker run --rm "${tty_flags[@]}" \
+    # ${a[@]+"${a[@]}"}: macOS's bash 3.2 treats an empty array as unset.
+    docker run --rm --platform "$DOCKER_PLATFORM" ${tty_flags[@]+"${tty_flags[@]}"} \
         -u "$(id -u)" \
         -v "$REPO_ROOT:/usr/src/tdesktop" \
         -v "$docker_out_dir:/usr/src/tdesktop/out" \
-        "${config_env[@]}" \
+        ${config_env[@]+"${config_env[@]}"} \
         -e "CMAKE_BUILD_PARALLEL_LEVEL=$build_jobs" \
         "$DOCKER_IMAGE_TAG" \
         /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh \
@@ -322,7 +341,14 @@ build_via_docker() {
     # no-op either way.
     if [ "$configuration" = "Release" ] && [ -f "$binary_path" ]; then
         step "Stripping debug symbols (Release only, if any remain)"
-        strip "$binary_path"
+        if [ "$(uname -s)" = "Darwin" ]; then
+            # macOS's strip only knows Mach-O.
+            docker run --rm --platform "$DOCKER_PLATFORM" -u "$(id -u)" \
+                -v "$docker_out_dir:/out" "$DOCKER_IMAGE_TAG" \
+                strip "/out/$configuration/OwpenGram"
+        else
+            strip "$binary_path"
+        fi
     fi
 
     ok "Build finished: $binary_path"

@@ -79,7 +79,7 @@ if [ "$USE_DOCKER" = "1" ]; then
     echo "Packaging inside $IMAGE"
     # The repo is mounted read-only; the result lands in /out and is handed
     # back to the calling user, not left owned by root.
-    exec docker run --rm \
+    exec docker run --rm --platform linux/amd64 \
         -v "$ROOT:/src:ro" \
         -v "$BIN_SRC:/in/OwpenGram:ro" \
         -v "$ROOT:/out" \
